@@ -1,16 +1,16 @@
 'use client'
 
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { useEffect, useState } from 'react'
 
-// Fix icon Leaflet yang sering rusak di Next.js
 const markerIcon = L.icon({
   iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
   iconRetinaUrl:
     'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  shadowUrl:
+    'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
   iconSize: [25, 41],
   iconAnchor: [12, 41],
   popupAnchor: [1, -34],
@@ -20,14 +20,22 @@ const markerIcon = L.icon({
 interface Props {
   lat: number
   lng: number
-  nama: string
-  alamat: string
+  label?: string
+  nama?: string
+  alamat?: string
 }
 
-export default function LocationMap({ lat, lng, nama, alamat }: Props) {
+function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
+  const map = useMap()
+  useEffect(() => {
+    map.setView([lat, lng], map.getZoom())
+  }, [lat, lng, map])
+  return null
+}
+
+export default function LocationMap({ lat, lng, label, nama, alamat }: Props) {
   const [mounted, setMounted] = useState(false)
 
-  // Leaflet hanya bisa render di client, jadi tunggu mount dulu
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -37,7 +45,7 @@ export default function LocationMap({ lat, lng, nama, alamat }: Props) {
       <div
         style={{
           width: '100%',
-          height: '100%',
+          height: 400,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -53,17 +61,29 @@ export default function LocationMap({ lat, lng, nama, alamat }: Props) {
     <MapContainer
       center={[lat, lng]}
       zoom={14}
-      style={{ width: '100%', height: '100%', minHeight: 400, borderRadius: 6 }}
+      scrollWheelZoom={false}
+      style={{ width: '100%', height: 400, borderRadius: 6 }}
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <RecenterMap lat={lat} lng={lng} />
       <Marker position={[lat, lng]} icon={markerIcon}>
         <Popup>
-          <strong>{nama}</strong>
-          <br />
-          {alamat}
+          {label && <strong>{label}</strong>}
+          {nama && (
+            <>
+              <br />
+              {nama}
+            </>
+          )}
+          {alamat && (
+            <>
+              <br />
+              {alamat}
+            </>
+          )}
         </Popup>
       </Marker>
     </MapContainer>

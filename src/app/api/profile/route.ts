@@ -1,26 +1,92 @@
 import { NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/mockSession'
-import { dummyUsers } from '@/data/dummyUsers'
+import { cookies } from 'next/headers'
+import apiClient from '@/services/api-client'
+import { ENDPOINTS, AUTH_COOKIE_NAME } from '@/services/endpoint'
+import { ROLE_FROM_LARAVEL, type UserProfile } from '@/types/user'
 
-// GET /api/profile → ambil data user yang sedang login
+// GET /api/profile → ambil profile user yang login
 export async function GET() {
-  const user = await getCurrentUser()
-  return NextResponse.json(user)
+  try {
+    const cookieStore = await cookies()
+    const token = cookieStore.get(AUTH_COOKIE_NAME)?.value
+
+    if (!token) {
+      return NextResponse.json(
+        { success: false, message: 'Belum login' },
+        { status: 401 }
+      )
+    }
+
+    const res = await apiClient.get(ENDPOINTS.ME, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+
+    const user = res.data.data ?? res.data
+
+    let lokasi = null
+    if (user.lokasi) {
+      try {
+        lokasi = typeof user.lokasi === 'string'
+          ? JSON.parse(user.lokasi)
+          : user.lokasi
+      } catch {
+        lokasi = null
+      }
+    }
+
+    const userProfile: UserProfile = {
+      id: user.id,
+      email: user.email,
+      nama_panjang: user.nama_panjang,
+      nik: user.nik ?? null,
+      alamat: user.alamat ?? null,
+      no_hp: user.no_hp ?? null,
+      id_role: user.id_role,
+      role: ROLE_FROM_LARAVEL[user.id_role] ?? 'warga',
+      is_active: user.is_active ?? true,
+      lokasi,
+    }
+
+    return NextResponse.json(userProfile)  // ← langsung return user object (untuk kompatibilitas)
+  } catch (error: any) {
+    const status = error.response?.status ?? 500
+    return NextResponse.json(
+      { success: false, message: 'Gagal ambil profile' },
+      { status }
+    )
+  }
 }
 
-// PUT /api/profile → update data user yang sedang login
+// PUT /api/profile → update profile user
 export async function PUT(req: Request) {
-  const body = await req.json()
-  const user = await getCurrentUser()
+  try {
+    const cookieStore = await cookies()
+    const token = cookieStore.get(AUTH_COOKIE_NAME)?.value
 
-  // Gabungkan data lama dengan data baru
-  const updated = { ...user, ...body }
+    if (!token) {
+      return NextResponse.json(
+        { success: false, message: 'Belum login' },
+        { status: 401 }
+      )
+    }
 
-  // Simpan ke data dummy (di memori)
-  dummyUsers[user.role] = updated
+    const body = await req.json()
 
-  // Simulasi delay jaringan 0.5 detik
-  await new Promise((r) => setTimeout(r, 500))
+    // Forward ke Laravel
+    // CATATAN: endpoint PUT /api/me belum ada di Laravel — perlu dibuat dulu
+    const res = await apiClient.put(ENDPOINTS.ME, body, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
 
-  return NextResponse.json({ success: true, data: updated })
+    return NextResponse.json({
+      success: true,
+      data: res.data.data ?? res.data,
+    })
+  } catch (error: any) {
+    const status = error.response?.status ?? 500
+    return NextResponse.json(
+      { success: false, message: error.response?.data?.message ?? 'Gagal update profile' },
+      { status }
+    )
+  }
 }

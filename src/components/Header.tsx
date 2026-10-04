@@ -2,14 +2,46 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { User, LogOut, Home, Map, FileText } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { User, LogOut } from 'lucide-react'
+import type { Role } from '@/types/user'
 
 export default function Header() {
   const [open, setOpen] = useState(false)
+  const [role, setRole] = useState<Role>('warga')
+  const [isLoading, setIsLoading] = useState(true)
+
   const dropdownRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
+  const router = useRouter()
 
+  // 1. AMBIL DATA ROLE DARI API /api/auth/me
+  useEffect(() => {
+    async function fetchUserRole() {
+      try {
+        const res = await fetch('/api/auth/me')
+
+        if (res.ok) {
+          const response = await res.json()
+
+          // Role ada di dalam response.data.role
+          const userRole = response.data?.role ?? response.role ?? 'warga'
+
+          setRole(userRole)
+        } else {
+          router.push('/auth/login')
+        }
+      } catch (error) {
+        console.error('Gagal mengambil data user:', error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchUserRole()
+  }, [router])
+
+  // Tutup dropdown saat klik di luar
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -24,15 +56,54 @@ export default function Header() {
   }, [])
 
   const handleLogout = async () => {
-    await fetch('/api/logout', { method: 'POST' })
-    window.location.href = '/auth/login'
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' })
+    } catch (e) {
+      // ignore
+    }
+    router.push('/auth/login')
+    router.refresh()
   }
 
-  const menuItems = [
-    { label: 'Home',    href: '/' },
-    { label: 'Peta',    href: '/peta' },
-    { label: 'Laporan', href: '/laporan'},
-  ]
+  // Menu dinamis berdasarkan role
+  const getMenuItems = () => {
+    const homeHref = `/dashboard/${role}`
+
+    const common = [
+      { label: 'Home', href: homeHref },
+      { label: 'Peta', href: '/peta' },
+      { label: 'Laporan', href: '/laporan' },
+    ]
+
+    if (role === 'admin') {
+      return [
+        ...common,
+        { label: 'Validasi', href: '/dashboard/admin/validasi/laporan' },
+        { label: 'Rekap', href: '/dashboard/admin/rekap-survey/lapangan' },
+      ]
+    }
+
+    if (role === 'petugas') {
+      return [
+        ...common,
+        { label: 'Survei', href: '/dashboard/petugas/survei/lapangan' },
+      ]
+    }
+
+    if (role === 'superadmin') {
+      return [
+        { label: 'Home', href: '/dashboard/superadmin' },
+        { label: 'Manajemen User', href: '/dashboard/superadmin/auth/register' },
+      ]
+    }
+
+    return common
+  }
+
+  const menuItems = getMenuItems()
+
+  // Jangan render apa-apa dulu saat loading
+  if (isLoading) return null
 
   return (
     <header
@@ -40,14 +111,14 @@ export default function Header() {
         background: '#c02020',
         padding: '12px 32px',
         display: 'flex',
-        justifyContent: 'space-between',   // ← kiri & kanan
+        justifyContent: 'space-between',
         alignItems: 'center',
         borderBottom: '2px solid #000',
       }}
     >
       {/* KIRI: Logo J-GIS */}
       <Link
-        href="/"
+        href={`/dashboard/${role}`}
         style={{
           color: '#fff',
           fontSize: 24,
@@ -59,22 +130,9 @@ export default function Header() {
         J-GIS
       </Link>
 
-      {/* KANAN: Menu + Avatar (berdampingan) */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 24,                       // jarak menu ↔ avatar
-        }}
-      >
-        {/* Menu Navigasi */}
-        <nav
-          style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-          }}
-        >
+      {/* KANAN: Menu + Avatar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+        <nav style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {menuItems.map((item) => {
             const isActive =
               item.href === '/'
@@ -95,9 +153,7 @@ export default function Header() {
                   fontWeight: isActive ? 'bold' : 500,
                   padding: '8px 14px',
                   borderRadius: 6,
-                  background: isActive
-                    ? 'rgba(0,0,0,0.2)'
-                    : 'transparent',
+                  background: isActive ? 'rgba(0,0,0,0.2)' : 'transparent',
                   transition: 'background 0.2s',
                 }}
               >
@@ -152,7 +208,7 @@ export default function Header() {
               }}
             >
               <Link
-                href="/dashboard"
+                href={`/dashboard/${role}/profile`}
                 onClick={() => setOpen(false)}
                 style={{
                   display: 'flex',

@@ -1058,6 +1058,76 @@ textarea {
   margin-bottom: 36px;
 }
 
+/* === Header form: judul + dropdown sejajar === */
+.register-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 12px;
+}
+
+.register-header h1 {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 0;
+}
+
+/* === Dropdown Role === */
+.role-dropdown {
+  position: relative;
+}
+
+.role-dropdown-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #facc15; /* kuning seperti di gambar */
+  border: 1px solid #ca8a04;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.role-dropdown-trigger:hover {
+  background: #eab308;
+}
+
+.role-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 180px;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  list-style: none;
+  padding: 4px 0;
+  margin: 0;
+  z-index: 50;
+}
+
+.role-dropdown-menu li {
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.15s;
+}
+
+.role-dropdown-menu li:hover {
+  background: #f1f5f9;
+}
+
+.role-dropdown-menu li.active {
+  background: #dbeafe;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+
 /* --- Alert --- */
 .alert {
   padding: 12px 16px;
@@ -1687,4 +1757,137 @@ textarea {
 .btn-ubah:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* =========================
+   DASHBOARD HEADER (KHUSUS)
+========================= */
+.dashboard-header {
+  width: 100%;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7%;
+  background: var(--red-bg);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  overflow: visible; /* PENTING: agar dropdown keluar */
+}
+
+.dashboard-header .navbar-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.dashboard-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px; /* jarak antar item */
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+
+.dashboard-nav a {
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 8px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
+  text-decoration: none;
+}
+
+.dashboard-nav a:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.dashboard-nav a.active {
+  background: rgba(0, 0, 0, 0.2);
+  font-weight: 700;
+}
+
+/* Icon Profile */
+.profile-trigger {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--red-bg);
+  cursor: pointer;
+  margin-left: 16px;
+  transition: transform 0.2s;
+}
+
+.profile-trigger:hover {
+  transform: scale(1.05);
+}
+
+/* Dropdown Profile */
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  background: #ffffff;
+  border: 2px solid #000;
+  border-radius: 8px;
+  min-width: 200px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  z-index: 9999;
+}
+
+.profile-dropdown a,
+.profile-dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 18px;
+  font-size: 14px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  color: #000;
+  transition: background 0.15s;
+}
+
+.profile-dropdown a {
+  border-bottom: 1px solid #eee;
+}
+
+.profile-dropdown a:hover,
+.profile-dropdown button:hover {
+  background: #f5f5f5;
+}
+
+.profile-dropdown .logout-btn {
+  color: var(--red-bg);
+  font-weight: 700;
+}
+
+/* Responsive: sembunyikan menu di layar kecil */
+@media (max-width: 1200px) {
+  .dashboard-nav a {
+    font-size: 12.5px;
+    padding: 8px 6px;
+  }
+}
+
+@media (max-width: 992px) {
+  .dashboard-nav {
+    display: none; /* Menu disembunyikan di layar kecil */
+  }
 }

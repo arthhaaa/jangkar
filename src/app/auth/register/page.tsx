@@ -32,6 +32,7 @@ export default function RegisterPage() {
     email: "",
     nama: "",
     password: "",
+    passwordConfirm: "", // <-- FIELD BARU: konfirmasi password
     nik: "",
     alamat: "",
     noHp: "",
@@ -41,10 +42,12 @@ export default function RegisterPage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [globalError, setGlobalError] = useState("");
   const [success, setSuccess] = useState("");
   const [showConfirm, setShowConfirm] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   // === Update field ===
   const handleChange = (field: string, value: string) => {
@@ -102,6 +105,13 @@ export default function RegisterPage() {
     if (!form.password) newErrors.password = "Password wajib diisi.";
     else if (form.password.length < 6) newErrors.password = "Password minimal 6 karakter.";
 
+    // Validasi konfirmasi password
+    if (!form.passwordConfirm) {
+      newErrors.passwordConfirm = "Konfirmasi password wajib diisi.";
+    } else if (form.password !== form.passwordConfirm) {
+      newErrors.passwordConfirm = "Password dan konfirmasi tidak sama.";
+    }
+
     if (!form.nik) newErrors.nik = "NIK wajib diisi.";
     else if (!/^\d{16}$/.test(form.nik)) newErrors.nik = "NIK harus 16 digit angka.";
 
@@ -124,49 +134,64 @@ export default function RegisterPage() {
 
     if (!validate()) return;
 
-    const users = JSON.parse(localStorage.getItem("jgis_users") || "[]");
-    const emailExists = users.some(
-      (item: any) => item.email.toLowerCase() === form.email.toLowerCase()
-    );
-
-    if (emailExists) {
-      setGlobalError("Email sudah pernah terdaftar. Gunakan email lain.");
-      return;
-    }
-
     setShowConfirm(true);
   };
 
-  // === Konfirmasi data sudah benar ===
-  const handleConfirmSave = () => {
-    const users = JSON.parse(localStorage.getItem("jgis_users") || "[]");
-
-    const newUser = {
-      email: form.email,
-      nama: form.nama,
-      password: form.password,
-      nik: form.nik,
-      alamat: form.alamat,
-      noHp: form.noHp,
-      lokasi: form.lokasi,
-      coords: coords,
-      role: "warga",
-    };
-
-    users.push(newUser);
-    localStorage.setItem("jgis_users", JSON.stringify(users));
-
+  // === Konfirmasi data sudah benar → Kirim ke API ===
+  const handleConfirmSave = async () => {
     setShowConfirm(false);
-    setSuccess("Registrasi berhasil! Mengarahkan ke login...");
+    setGlobalError("");
+    setLoading(true);
 
-    setTimeout(() => {
-      router.push("/auth/login");
-    }, 1500);
+    try {
+      const payload = {
+        email: form.email,
+        nama_panjang: form.nama,
+        password: form.password,
+        password_confirmation: form.passwordConfirm, // <-- KIRIM KE BACKEND
+        nik: form.nik,
+        alamat: form.alamat,
+        no_hp: form.noHp,
+        id_role: "wrg", // Otomatis warga
+        lokasi: coords
+          ? { type: "Point", coordinates: [coords.lng, coords.lat] }
+          : null,
+      };
+
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        const errorMsg =
+          data.message ??
+          (data.errors ? Object.values(data.errors).flat().join(", ") : null) ??
+          "Gagal mendaftar.";
+
+        setGlobalError(errorMsg);
+        setLoading(false);
+        return;
+      }
+
+      setSuccess("Registrasi berhasil! Mengarahkan ke login...");
+
+      setTimeout(() => {
+        router.push("/auth/login");
+      }, 1500);
+    } catch (err) {
+      console.error("Register error:", err);
+      setGlobalError("Terjadi kesalahan jaringan.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="register-page">
-
       {/* === KIRI: FORM === */}
       <div className="register-left">
         <div className="register-card">
@@ -176,7 +201,6 @@ export default function RegisterPage() {
           {success && <div className="alert alert-success">{success}</div>}
 
           <form onSubmit={handleSubmit} className="register-form">
-
             {/* Email */}
             <div className="form-group">
               <div className="input-with-icon">
@@ -224,6 +248,29 @@ export default function RegisterPage() {
                 </button>
               </div>
               {errors.password && <span className="field-error">{errors.password}</span>}
+            </div>
+
+            {/* Konfirmasi Password — FIELD BARU */}
+            <div className="form-group">
+              <div className="input-with-icon password-input">
+                <Lock size={18} className="input-icon" />
+                <input
+                  type={showPasswordConfirm ? "text" : "password"}
+                  placeholder="Konfirmasi Password"
+                  value={form.passwordConfirm}
+                  onChange={(e) => handleChange("passwordConfirm", e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="toggle-password"
+                  onClick={() => setShowPasswordConfirm(!showPasswordConfirm)}
+                >
+                  {showPasswordConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {errors.passwordConfirm && (
+                <span className="field-error">{errors.passwordConfirm}</span>
+              )}
             </div>
 
             {/* NIK */}
@@ -307,8 +354,8 @@ export default function RegisterPage() {
               </div>
             )}
 
-            <button className="login-submit" type="submit">
-              SIMPAN
+            <button className="login-submit" type="submit" disabled={loading}>
+              {loading ? "MEMPROSES..." : "SIMPAN"}
             </button>
 
             <div className="login-links">
@@ -319,7 +366,6 @@ export default function RegisterPage() {
                 </Link>
               </p>
             </div>
-
           </form>
         </div>
       </div>
@@ -327,7 +373,6 @@ export default function RegisterPage() {
       {/* === KANAN: PANEL INFO === */}
       <div className="login-right">
         <div className="info-card">
-
           <div className="info-item">
             <div className="info-icon icon-teal">
               <MapPin size={20} />
@@ -379,7 +424,6 @@ export default function RegisterPage() {
               </p>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -391,12 +435,24 @@ export default function RegisterPage() {
             <p>Apakah data yang Anda isi sudah benar?</p>
 
             <div className="modal-data">
-              <div><strong>Email:</strong> {form.email}</div>
-              <div><strong>Nama:</strong> {form.nama}</div>
-              <div><strong>NIK:</strong> {form.nik}</div>
-              <div><strong>Alamat:</strong> {form.alamat}</div>
-              <div><strong>No. HP:</strong> {form.noHp}</div>
-              <div><strong>Lokasi:</strong> {form.lokasi || "-"}</div>
+              <div>
+                <strong>Email:</strong> {form.email}
+              </div>
+              <div>
+                <strong>Nama:</strong> {form.nama}
+              </div>
+              <div>
+                <strong>NIK:</strong> {form.nik}
+              </div>
+              <div>
+                <strong>Alamat:</strong> {form.alamat}
+              </div>
+              <div>
+                <strong>No. HP:</strong> {form.noHp}
+              </div>
+              <div>
+                <strong>Lokasi:</strong> {form.lokasi || "-"}
+              </div>
             </div>
 
             <div className="modal-actions">
@@ -404,6 +460,7 @@ export default function RegisterPage() {
                 type="button"
                 className="modal-btn modal-btn-cancel"
                 onClick={() => setShowConfirm(false)}
+                disabled={loading}
               >
                 Batal
               </button>
@@ -411,14 +468,14 @@ export default function RegisterPage() {
                 type="button"
                 className="modal-btn modal-btn-confirm"
                 onClick={handleConfirmSave}
+                disabled={loading}
               >
-                Ya, Simpan
+                {loading ? "Menyimpan..." : "Ya, Simpan"}
               </button>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 }

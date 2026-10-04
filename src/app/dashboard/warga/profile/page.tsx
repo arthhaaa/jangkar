@@ -1,52 +1,46 @@
-import { getProfile } from '@/services/profile'
+import { getProfile } from '@/services/profile-server'
 import ProfileFormWrapper from '@/components/ProfileFormWrapper'
-import Header from '@/components/Header'
 import LocationMap from '@/components/LocationMap'
 
 export default async function ProfilePage() {
   const user = await getProfile()
 
+  // Ambil koordinat dari lokasi (GeoJSON Point)
+  // Format: { type: 'Point', coordinates: [lng, lat] }
+  const lng = user.lokasi?.coordinates?.[0] ?? 113.7   // default: Jember
+  const lat = user.lokasi?.coordinates?.[1] ?? -8.17
+
   return (
     <div
       style={{
-        fontFamily: 'sans-serif',
-        minHeight: '100vh',
-        background: '#f0f0f0',
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        gap: 24,
+        padding: 40,
+        maxWidth: 1200,
+        margin: '0 auto',
       }}
     >
-      <Header />
+      <div>
+        <ProfileFormWrapper user={user} />
+      </div>
 
-      <main
+      <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 24,
-          padding: 40,
-          maxWidth: 1200,
-          margin: '0 auto',
+          background: '#fff',
+          border: '2px solid #000',
+          borderRadius: 8,
+          overflow: 'hidden',
+          minHeight: 500,
         }}
       >
-        <div>
-          <ProfileFormWrapper user={user} />
-        </div>
-
-        <div
-          style={{
-            background: '#fff',
-            border: '2px solid #000',
-            borderRadius: 8,
-            overflow: 'hidden',
-            minHeight: 500,
-          }}
-        >
-          <LocationMap
-            lat={user.lat}
-            lng={user.lng}
-            nama={user.nama}
-            alamat={user.alamat}
-          />
-        </div>
-      </main>
+        <LocationMap
+          lat={lat}
+          lng={lng}
+          nama={user.nama_panjang}
+          alamat={user.alamat ?? ''}
+        />
+      </div>
     </div>
   )
 }
