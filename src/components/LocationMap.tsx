@@ -45,7 +45,7 @@ export default function LocationMap({ lat, lng, label, nama, alamat }: Props) {
       <div
         style={{
           width: '100%',
-          height: 400,
+          height: '100%',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -62,7 +62,7 @@ export default function LocationMap({ lat, lng, label, nama, alamat }: Props) {
       center={[lat, lng]}
       zoom={14}
       scrollWheelZoom={false}
-      style={{ width: '100%', height: 400, borderRadius: 6 }}
+      style={{ width: '100%', height: '100%', borderRadius: 6 }}
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

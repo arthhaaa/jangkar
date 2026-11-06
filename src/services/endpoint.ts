@@ -1,10 +1,10 @@
 // Daftar endpoint Laravel
 export const ENDPOINTS = {
   // ============ AUTH ============
-  LOGIN: '/login',
-  REGISTER: '/register',
-  LOGOUT: '/logout',
-  ME: '/me',
+  LOGIN: '/v1/login',
+  REGISTER: '/v1/register',
+  LOGOUT: '/v1/logout',
+  ME: '/v1/me',
 
   // ============ USER MANAGEMENT (Superadmin) ============
   USERS: '/v1/users',

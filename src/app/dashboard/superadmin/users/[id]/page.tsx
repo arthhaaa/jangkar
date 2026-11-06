@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Save, Trash2, Mail, User, Phone, MapPin, Home } from 'lucide-react'
+import ModalPopup from '@/components/ModalPopup' // <-- IMPORT POPUP
 
 interface UserDetail {
   id: number
@@ -34,9 +35,13 @@ export default function DetailUserPage() {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
 
-  // Fetch detail user
+  // State untuk Modal Popup
+  const [popupOpen, setPopupOpen] = useState(false)
+  const [popupType, setPopupType] = useState<'success' | 'error' | 'confirm'>('success')
+  const [popupTitle, setPopupTitle] = useState('')
+  const [confirmAction, setConfirmAction] = useState<() => void>(() => {})
+
   useEffect(() => {
     async function fetchDetail() {
       try {
@@ -46,10 +51,10 @@ export default function DetailUserPage() {
           const data = response.data ?? response
           setUser(data)
         } else {
-          setError('Gagal mengambil data user.')
+          showPopup('error', 'Gagal mengambil data user.')
         }
       } catch (err) {
-        setError('Terjadi kesalahan jaringan.')
+        showPopup('error', 'Terjadi kesalahan jaringan.')
       } finally {
         setLoading(false)
       }
@@ -57,17 +62,21 @@ export default function DetailUserPage() {
     if (id) fetchDetail()
   }, [id])
 
+  const showPopup = (type: 'success' | 'error', msg: string) => {
+    setPopupType(type)
+    setPopupTitle(msg)
+    setPopupOpen(true)
+  }
+
   const handleChange = (field: keyof UserDetail, value: string) => {
     if (!user) return
     setUser({ ...user, [field]: value })
   }
 
-  // Update user
   const handleSave = async () => {
     if (!user) return
     setSaving(true)
     setError('')
-    setSuccess('')
 
     try {
       const res = await fetch(`/api/users/${id}`, {
@@ -85,52 +94,55 @@ export default function DetailUserPage() {
       const data = await res.json()
 
       if (!res.ok || !data.success) {
-        setError(data.message ?? 'Gagal menyimpan perubahan.')
+        showPopup('error', data.message ?? 'Gagal menyimpan perubahan.')
         return
       }
 
-      setSuccess('Data berhasil diperbarui!')
-      setTimeout(() => setSuccess(''), 3000)
+      showPopup('success', 'Data berhasil diperbarui!')
     } catch (err) {
-      setError('Terjadi kesalahan jaringan.')
+      showPopup('error', 'Terjadi kesalahan jaringan.')
     } finally {
       setSaving(false)
     }
   }
 
-  // Hapus user
-  const handleDelete = async () => {
-    if (!confirm('Yakin ingin menghapus user ini? Tindakan ini tidak bisa dibatalkan.')) {
-      return
-    }
+  // Fungsi untuk memunculkan popup konfirmasi hapus
+  const handleDeleteClick = () => {
+    setPopupType('confirm')
+    setPopupTitle('Apakah yakin ingin menghapus pengguna ?')
+    setConfirmAction(() => handleDeleteConfirm)
+    setPopupOpen(true)
+  }
+
+  // Fungsi yang dijalankan jika user klik "Iya"
+  const handleDeleteConfirm = async () => {
+    setPopupOpen(false) // Tutup popup konfirmasi
     setDeleting(true)
     try {
       const res = await fetch(`/api/users/${id}`, { method: 'DELETE' })
       const data = await res.json()
 
       if (!res.ok || !data.success) {
-        setError(data.message ?? 'Gagal menghapus user.')
+        showPopup('error', data.message ?? 'Gagal menghapus user.')
         return
       }
 
-      router.push('/dashboard/superadmin/users')
+      // Jika berhasil, munculkan popup sukses sebelum pindah halaman
+      showPopup('success', 'Akun berhasil dihapus')
+      
+      // Tunggu 2 detik agar user bisa membaca popup, lalu redirect
+      setTimeout(() => {
+        router.push('/dashboard/superadmin/users')
+      }, 2000)
+      
     } catch (err) {
-      setError('Terjadi kesalahan jaringan.')
-    } finally {
+      showPopup('error', 'Terjadi kesalahan jaringan.')
       setDeleting(false)
     }
   }
 
   if (loading) {
     return <div style={{ padding: 40, textAlign: 'center' }}>Memuat data...</div>
-  }
-
-  if (error && !user) {
-    return (
-      <div style={{ padding: 40, textAlign: 'center', color: '#c02020' }}>
-        {error}
-      </div>
-    )
   }
 
   if (!user) {
@@ -175,7 +187,7 @@ export default function DetailUserPage() {
           </div>
 
           <button
-            onClick={handleDelete}
+            onClick={handleDeleteClick} // <-- UBAH KE FUNGSI INI
             disabled={deleting}
             style={{
               display: 'flex',
@@ -196,61 +208,22 @@ export default function DetailUserPage() {
           </button>
         </div>
 
-        {error && (
-          <div style={{ background: '#fee2e2', color: '#991b1b', padding: 12, borderRadius: 6, marginBottom: 16, fontSize: 14 }}>
-            {error}
-          </div>
-        )}
-        {success && (
-          <div style={{ background: '#dcfce7', color: '#166534', padding: 12, borderRadius: 6, marginBottom: 16, fontSize: 14 }}>
-            {success}
-          </div>
-        )}
-
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* ... Input fields sama seperti aslinya ... */}
           <Field label="Nama Lengkap" icon={<User size={16} />}>
-            <input
-              type="text"
-              value={user.nama_panjang ?? ''}
-              onChange={(e) => handleChange('nama_panjang', e.target.value)}
-              style={inputStyle}
-            />
+            <input type="text" value={user.nama_panjang ?? ''} onChange={(e) => handleChange('nama_panjang', e.target.value)} style={inputStyle} />
           </Field>
-
           <Field label="Email" icon={<Mail size={16} />}>
-            <input
-              type="email"
-              value={user.email ?? ''}
-              onChange={(e) => handleChange('email', e.target.value)}
-              style={inputStyle}
-            />
+            <input type="email" value={user.email ?? ''} onChange={(e) => handleChange('email', e.target.value)} style={inputStyle} />
           </Field>
-
           <Field label="NIK" icon={<User size={16} />}>
-            <input
-              type="text"
-              value={user.nik ?? ''}
-              onChange={(e) => handleChange('nik', e.target.value)}
-              style={inputStyle}
-            />
+            <input type="text" value={user.nik ?? ''} onChange={(e) => handleChange('nik', e.target.value)} style={inputStyle} />
           </Field>
-
           <Field label="Alamat" icon={<Home size={16} />}>
-            <input
-              type="text"
-              value={user.alamat ?? ''}
-              onChange={(e) => handleChange('alamat', e.target.value)}
-              style={inputStyle}
-            />
+            <input type="text" value={user.alamat ?? ''} onChange={(e) => handleChange('alamat', e.target.value)} style={inputStyle} />
           </Field>
-
           <Field label="No. HP" icon={<Phone size={16} />}>
-            <input
-              type="text"
-              value={user.no_hp ?? ''}
-              onChange={(e) => handleChange('no_hp', e.target.value)}
-              style={inputStyle}
-            />
+            <input type="text" value={user.no_hp ?? ''} onChange={(e) => handleChange('no_hp', e.target.value)} style={inputStyle} />
           </Field>
         </div>
 
@@ -279,11 +252,22 @@ export default function DetailUserPage() {
           {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
         </button>
       </div>
+
+      {/* RENDER POPUP DI SINI */}
+      <ModalPopup
+        isOpen={popupOpen}
+        onClose={() => setPopupOpen(false)}
+        title={popupTitle}
+        type={popupType}
+        onConfirm={confirmAction}
+        confirmText="Iya"
+        cancelText="Tidak"
+      />
     </div>
   )
 }
 
-// ===== Komponen Pembantu =====
+// ===== Komponen Pembantu (Field & Style) =====
 function Field({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>

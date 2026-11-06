@@ -1,14 +1,11 @@
-import axios from 'axios'
+import axios from 'axios';
 
-// Axios instance untuk server-side (route handler Next.js)
-// Token akan di-attach manual dari cookie di setiap request
 const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api',
+  baseURL: 'http://127.0.0.1:8000/api', 
   headers: {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
+    'Accept': 'application/json',
   },
-  timeout: 15000,
-})
+  withCredentials: true, 
+});
 
-export default apiClient
+export default apiClient;

@@ -9,13 +9,13 @@ import {
   ClipboardList,
   ShieldCheck,
   Users,
+  ArrowRight,
   Satellite,
   Monitor,
-  Droplets,
-  Sun,
-  Layers,
-  ArrowRight,
   Cpu,
+  Layers,
+  Sun,
+  Droplets
 } from '@/lib/icons'
 
 function ArrowRightInline() {
@@ -33,6 +33,7 @@ export default function PetugasDashboard() {
       {/* HERO + STATS WRAPPER */}
       <section className="hero-wrapper">
         <div className="hero-section">
+          {/* KOLOM KIRI: TEKS */}
           <div className="hero-content">
             <span className="hero-badge">
               DASHBOARD PETUGAS LAPANGAN
@@ -55,6 +56,7 @@ export default function PetugasDashboard() {
             </div>
           </div>
 
+          {/* KOLOM KANAN: GAMBAR PETA */}
           <div className="hero-map">
             <div className="map-background">
               <div className="map-grid"></div>
@@ -191,6 +193,123 @@ export default function PetugasDashboard() {
             <Link href="/peta?layer=mitigasi" className="article-link link-green">
               Buka Peta Mitigasi <ArrowRightInline />
             </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* METODOLOGI (TAMBAHAN AGAR SAMA SEPERTI WARGA) */}
+      <section className="method-section">
+        <div className="method-header">
+          <span>METODOLOGI & ALUR KERJA</span>
+          <h2>Bagaimana Petugas Menghasilkan Data Presisi</h2>
+        </div>
+
+        <div className="method-grid">
+          <div className="method-card">
+            <div className="method-card-top">
+              <div className="method-number number-gray">01</div>
+              <div className="method-icon icon-gray">
+                <Satellite size={28} />
+              </div>
+            </div>
+            <h3>Akuisisi & Survei Lapangan</h3>
+            <ul>
+              <li>Pengukuran lintasan resistivitas batuan</li>
+              <li>Verifikasi koordinat ground control point</li>
+            </ul>
+          </div>
+
+          <div className="method-card">
+            <div className="method-card-top">
+              <div className="method-number number-green">02</div>
+              <div className="method-icon icon-green">
+                <Cpu size={28} />
+              </div>
+            </div>
+            <h3>Pemrosesan & Analisis Spasial</h3>
+            <ul>
+              <li>Perhitungan indeks spektral vegetasi & air</li>
+              <li>Pemodelan lapisan hidrogeologi formasi</li>
+            </ul>
+          </div>
+
+          <div className="method-card">
+            <div className="method-card-top">
+              <div className="method-number number-gray">03</div>
+              <div className="method-icon icon-gray">
+                <Monitor size={28} />
+              </div>
+            </div>
+            <h3>Diseminasi WebGIS Interaktif</h3>
+            <ul>
+              <li>Akses multi-platform via peramban desktop</li>
+              <li>Rekomendasi mitigasi & pengeboran air</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {/* ARTIKEL TERKAIT (TAMBAHAN AGAR SAMA SEPERTI WARGA) */}
+      <section className="article-section">
+        <div className="article-header">
+          <h2>Artikel Terkait</h2>
+        </div>
+
+        <div className="article-grid">
+          <div className="article-card">
+            <div className="article-image bg-blue">
+              <span className="article-icon">
+                <Droplets size={40} />
+              </span>
+            </div>
+            <div className="article-content">
+              <h3>Sebaran Kekeringan Meteorologis dan Implikasinya di Kabupaten Jember</h3>
+              <p>
+                Apasri dkk. melakukan penelitian tentang kekeringan
+                meteorologis di Kabupaten Jember pada periode 2004-2023.
+              </p>
+              <Link href="/artikel/1" className="article-link link-blue">
+                Baca Artikel <ArrowRightInline />
+              </Link>
+            </div>
+          </div>
+
+          <div className="article-card">
+            <div className="article-image bg-brown">
+              <span className="article-icon">
+                <Sun size={40} />
+              </span>
+            </div>
+            <div className="article-content">
+              <h3>Analisis Kekeringan Menggunakan SPI dan RAI di DAS Bedadung</h3>
+              <p>
+                Penelitian tahun 2026 ini menggunakan SPI dan Rainfall
+                Anomaly Index (RAI) untuk mengevaluasi karakteristik
+                kekeringan.
+              </p>
+              <Link href="/artikel/2" className="article-link link-brown">
+                Baca Artikel <ArrowRightInline />
+              </Link>
+            </div>
+          </div>
+
+          <div className="article-card">
+            <div className="article-image bg-dark-blue">
+              <span className="article-icon">
+                <Layers size={40} />
+              </span>
+            </div>
+            <div className="article-content">
+              <h3>Pemetaan Muka Air Tanah Berbasis SIG sebagai Dasar Mitigasi</h3>
+              <p>
+                Penelitian ini mengambil lokasi Desa Sumberping,
+                Kabupaten Jember dan menggunakan data kedalaman muka air
+                tanah dari sumur masyarakat.
+              </p>
+              <Link href="/artikel/3" className="article-link link-dark-blue">
+                Baca Artikel <ArrowRightInline />
+              </Link>
+            </div>
           </div>
         </div>
       </section>

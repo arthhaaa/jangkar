@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import ModalPopup from '@/components/ModalPopup'
 import {
   Mail,
   User,
@@ -46,23 +47,27 @@ export default function RegisterBySuperadminPage() {
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [globalError, setGlobalError] = useState("");
-  const [success, setSuccess] = useState("");
   const [showConfirm, setShowConfirm] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  
+  // State untuk Notifikasi Popup
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [notifType, setNotifType] = useState<'success' | 'error'>('success')
+  const [notifMsg, setNotifMsg] = useState('')
 
   // === Update field ===
   const handleChange = (field: string, value: string) => {
     setForm({ ...form, [field]: value });
     setErrors({ ...errors, [field]: "" });
-    setGlobalError("");
   };
 
   // === Ambil lokasi GPS ===
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
-      alert("Browser Anda tidak mendukung geolokasi.");
+      setNotifMsg("Browser Anda tidak mendukung geolokasi.")
+      setNotifType("error")
+      setNotifOpen(true)
       return;
     }
 
@@ -81,11 +86,15 @@ export default function RegisterBySuperadminPage() {
       },
       (error) => {
         setLoadingLocation(false);
+        
+        // Mengganti alert() dengan Modal Popup
         if (error.code === error.PERMISSION_DENIED) {
-          alert("Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda.");
+          setNotifMsg("Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda.")
         } else {
-          alert("Gagal mengambil lokasi. Coba lagi.");
+          setNotifMsg("Gagal mengambil lokasi. Coba lagi.")
         }
+        setNotifType("error")
+        setNotifOpen(true)
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -123,8 +132,6 @@ export default function RegisterBySuperadminPage() {
   // === Submit ===
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setGlobalError("");
-    setSuccess("");
 
     if (!validate()) return;
 
@@ -134,7 +141,6 @@ export default function RegisterBySuperadminPage() {
   // === Simpan ke API ===
   const handleConfirmSave = async () => {
     setShowConfirm(false);
-    setGlobalError("");
     setLoading(true);
 
     try {
@@ -168,14 +174,18 @@ export default function RegisterBySuperadminPage() {
           (data.errors ? Object.values(data.errors).flat().join(", ") : null) ??
           "Gagal menyimpan user.";
 
-        setGlobalError(errorMsg);
+        // Tampilkan error via Modal
+        setNotifMsg(errorMsg)
+        setNotifType("error")
+        setNotifOpen(true)
         setLoading(false);
         return;
       }
 
-      setSuccess(
-        `Akun ${ROLE_OPTIONS.find((r) => r.value === form.role)?.label} berhasil dibuat!`
-      );
+      // Tampilkan sukses via Modal
+      setNotifMsg(`Akun ${ROLE_OPTIONS.find((r) => r.value === form.role)?.label} berhasil dibuat!`)
+      setNotifType("success")
+      setNotifOpen(true)
 
       // Reset form
       setForm({
@@ -190,10 +200,11 @@ export default function RegisterBySuperadminPage() {
       });
       setCoords(null);
 
-      setTimeout(() => setSuccess(""), 3000);
     } catch (err) {
       console.error("Submit error:", err);
-      setGlobalError("Terjadi kesalahan jaringan.");
+      setNotifMsg("Terjadi kesalahan jaringan.")
+      setNotifType("error")
+      setNotifOpen(true)
     } finally {
       setLoading(false);
     }
@@ -239,9 +250,6 @@ export default function RegisterBySuperadminPage() {
               )}
             </div>
           </div>
-
-          {globalError && <div className="alert alert-error">{globalError}</div>}
-          {success && <div className="alert alert-success">{success}</div>}
 
           <form onSubmit={handleSubmit} className="register-form">
             {/* Email */}
@@ -438,7 +446,7 @@ export default function RegisterBySuperadminPage() {
         </div>
       </div>
 
-      {/* === POPUP KONFIRMASI === */}
+      {/* === POPUP KONFIRMASI DATA === */}
       {showConfirm && (
         <div className="modal-overlay">
           <div className="modal-box">
@@ -475,6 +483,14 @@ export default function RegisterBySuperadminPage() {
           </div>
         </div>
       )}
+
+      {/* === POPUP NOTIFIKASI SUKSES / GAGAL === */}
+      <ModalPopup
+        isOpen={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        title={notifMsg}
+        type={notifType}
+      />
     </div>
   );
 }

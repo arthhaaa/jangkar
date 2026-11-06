@@ -26,6 +26,7 @@ export default function AdminDashboard() {
     <>
       <section className="hero-wrapper">
         <div className="hero-section">
+          {/* KOLOM KIRI: TEKS */}
           <div className="hero-content">
             <span className="hero-badge">DASHBOARD ADMIN</span>
             <h1>
@@ -46,6 +47,7 @@ export default function AdminDashboard() {
             </div>
           </div>
 
+          {/* KOLOM KANAN: GAMBAR PETA */}
           <div className="hero-map">
             <div className="map-background">
               <div className="map-grid"></div>

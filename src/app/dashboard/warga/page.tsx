@@ -52,7 +52,7 @@ export default function WargaDashboard() {
               <Link href="/peta" className="btn-primary">
                 Lihat Peta
               </Link>
-              <Link href="/laporan" className="btn-secondary">
+              <Link href="/dashboard/warga/laporan" className="btn-secondary">
                 Laporan Terbaru
               </Link>
             </div>
