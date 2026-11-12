@@ -10,12 +10,14 @@ import {
   ShieldCheck,
   Users,
   Satellite,
-  Monitor,
   Droplets,
   Sun,
   Layers,
   ArrowRight,
-  Cpu,
+  PlusCircle,
+  Send,      
+  FileText,  
+  Search,    
 } from '@/lib/icons'
 
 function ArrowRightInline() {
@@ -28,6 +30,55 @@ function ArrowRightInline() {
 }
 
 export default function WargaDashboard() {
+  // Data Dummy untuk Katalog Artikel (Slider)
+  const katalogData = [
+    {
+      id: 1,
+      title: "Sebaran Kekeringan Meteorologis dan Implikasinya di Kabupaten Jember",
+      desc: "Apasri dkk. melakukan penelitian tentang kekeringan meteorologis di Kabupaten Jember pada periode 2004-2023.",
+      icon: <Droplets size={40} />,
+      bgColor: "bg-blue",
+      link: "/artikel/1",
+      linkClass: "link-blue",
+    },
+    {
+      id: 2,
+      title: "Analisis Kekeringan Menggunakan SPI dan RAI di DAS Bedadung",
+      desc: "Penelitian tahun 2026 ini menggunakan SPI dan Rainfall Anomaly Index (RAI) untuk mengevaluasi karakteristik kekeringan.",
+      icon: <Sun size={40} />,
+      bgColor: "bg-brown",
+      link: "/artikel/2",
+      linkClass: "link-brown",
+    },
+    {
+      id: 3,
+      title: "Pemetaan Muka Air Tanah Berbasis SIG sebagai Dasar Mitigasi",
+      desc: "Penelitian ini mengambil lokasi Desa Sumberping, Kabupaten Jember dan menggunakan data kedalaman muka air tanah dari sumur masyarakat.",
+      icon: <Layers size={40} />,
+      bgColor: "bg-dark-blue",
+      link: "/artikel/3",
+      linkClass: "link-dark-blue",
+    },
+    {
+      id: 4,
+      title: "Panduan Mitigasi Kekeringan untuk Masyarakat",
+      desc: "Langkah-langkah praktis yang bisa dilakukan warga saat musim kemarau panjang melanda wilayah Jember.",
+      icon: <ShieldCheck size={40} />,
+      bgColor: "bg-blue",
+      link: "/artikel/4",
+      linkClass: "link-blue",
+    },
+    {
+      id: 5,
+      title: "Cara Melaporkan Titik Kekeringan Melalui JANGKAR",
+      desc: "Tutorial lengkap bagi warga untuk mengirimkan laporan kondisi sumur kering atau kekurangan air bersih melalui aplikasi.",
+      icon: <PlusCircle size={40} />,
+      bgColor: "bg-brown",
+      link: "/artikel/5",
+      linkClass: "link-brown",
+    },
+  ];
+
   return (
     <>
       {/* HERO + STATS WRAPPER */}
@@ -35,25 +86,24 @@ export default function WargaDashboard() {
         <div className="hero-section">
           <div className="hero-content">
             <span className="hero-badge">
-              JEMBER GEOGRAPHIC INFORMATION SYSTEM
+              SELAMAT DATANG DI PORTAL Warga JANGKAR
             </span>
             <h1>
-              Informasi Spasial
+              Pantau Kondisi
               <br />
-              <span>Jember</span> Dalam Satu Platform
+              <span>Kekeringan</span> di Sekitarmu
             </h1>
             <p>
-              J-GIS merupakan platform informasi geografis
-              yang membantu masyarakat dan pemerintah dalam
-              mengakses informasi spasial Kabupaten Jember
-              secara mudah dan terintegrasi.
+              Laporkan kondisi kekeringan, pantau titik dropping air, 
+              dan akses informasi spasial Kabupaten Jember secara mudah 
+              dan terintegrasi langsung dari perangkatmu.
             </p>
             <div className="hero-actions">
-              <Link href="/peta" className="btn-primary">
-                Lihat Peta
+              <Link href="/dashboard/Warga/laporan/buat" className="btn-primary">
+                Buat Laporan Baru
               </Link>
-              <Link href="/dashboard/warga/laporan" className="btn-secondary">
-                Laporan Terbaru
+              <Link href="/peta" className="btn-secondary">
+                Lihat Peta Interaktif
               </Link>
             </div>
           </div>
@@ -71,7 +121,7 @@ export default function WargaDashboard() {
                 <MapPin size={32} />
               </div>
               <div className="map-info">
-                <strong>J-GIS</strong>
+                <strong>JANGKAR Warga</strong>
                 <span>Peta Interaktif Kabupaten Jember</span>
               </div>
             </div>
@@ -86,12 +136,12 @@ export default function WargaDashboard() {
                 <div className="stat-icon icon-orange">
                   <MapPin size={24} />
                 </div>
-                <div className="stat-badge badge-orange">12+ Laporan Aktif</div>
+                <div className="stat-badge badge-orange">12+ Laporan Baru</div>
               </div>
               <div className="stat-card-bottom">
-                <h3>Titik Laporan</h3>
-                <Link href="/laporan" className="stat-link link-orange">
-                  Buka Peta Titik Laporan <ArrowRightInline />
+                <h3>Laporan Kekeringan</h3>
+                <Link href="/dashboard/Warga/laporan" className="stat-link link-orange">
+                  Lihat Riwayat Laporan <ArrowRightInline />
                 </Link>
               </div>
             </div>
@@ -106,7 +156,7 @@ export default function WargaDashboard() {
               <div className="stat-card-bottom">
                 <h3>Titik Dropping Air</h3>
                 <Link href="/peta" className="stat-link link-blue">
-                  Buka Peta Dropping Air <ArrowRightInline />
+                  Cari Titik Air Terdekat <ArrowRightInline />
                 </Link>
               </div>
             </div>
@@ -121,7 +171,7 @@ export default function WargaDashboard() {
               <div className="stat-card-bottom">
                 <h3>Titik Geolistrik</h3>
                 <Link href="/peta" className="stat-link link-green">
-                  Buka Peta Geolistrik <ArrowRightInline />
+                  Lihat Peta Geolistrik <ArrowRightInline />
                 </Link>
               </div>
             </div>
@@ -132,10 +182,10 @@ export default function WargaDashboard() {
       {/* FEATURES */}
       <section className="features-section">
         <div className="section-heading">
-          <span>Keunggulan J-GIS</span>
+          <span>Layanan Warga</span>
           <h2>
-            Mitigasi &<br />
-            Pengelolaan Wilayah
+            Mudah, Cepat, &<br />
+            Terintegrasi
           </h2>
         </div>
 
@@ -144,13 +194,12 @@ export default function WargaDashboard() {
             <div className="feature-icon icon-red">
               <Map size={32} />
             </div>
-            <h3>Informasi Berbasis Lokal</h3>
+            <h3>Informasi Berbasis Lokasi</h3>
             <p>
-              Informasi kekeringan disajikan berdasarkan lokasi sehingga
-              kondisi di setiap wilayah lebih mudah dipahami.
+              Informasi kekeringan disajikan berdasarkan lokasi sehingga kondisi di wilayah tempat tinggalmu lebih mudah dipahami.
             </p>
             <Link href="/artikel/3" className="article-link link-red">
-              Data Spasial Presisi <ArrowRightInline />
+              Lihat Data Spasial <ArrowRightInline />
             </Link>
           </div>
 
@@ -158,13 +207,12 @@ export default function WargaDashboard() {
             <div className="feature-icon icon-blue">
               <ClipboardList size={32} />
             </div>
-            <h3>Pelaporan Lebih Terstruktur</h3>
+            <h3>Lapor Cepat & Mudah</h3>
             <p>
-              Informasi laporan kekeringan dapat disampaikan dan
-              dikelola melalui satu sistem.
+              Kamu bisa melaporkan kondisi sumur kering atau kekurangan air bersih langsung dari HP tanpa perlu datang ke kantor desa.
             </p>
-            <Link href="/artikel/3" className="article-link link-blue">
-              Sentralisasi Sistem <ArrowRightInline />
+            <Link href="/dashboard/Warga/laporan/buat" className="article-link link-blue">
+              Buat Laporan Sekarang <ArrowRightInline />
             </Link>
           </div>
 
@@ -174,11 +222,10 @@ export default function WargaDashboard() {
             </div>
             <h3>Informasi Mitigasi</h3>
             <p>
-              Informasi kegiatan mitigasi kekeringan dapat diakses
-              melalui peta.
+              Dapatkan panduan dan informasi kegiatan mitigasi kekeringan yang dilakukan oleh pemerintah daerah.
             </p>
             <Link href="/artikel/3" className="article-link link-orange">
-              Pemetaan Interaktif <ArrowRightInline />
+              Baca Panduan Mitigasi <ArrowRightInline />
             </Link>
           </div>
 
@@ -186,132 +233,130 @@ export default function WargaDashboard() {
             <div className="feature-icon icon-green">
               <Users size={32} />
             </div>
-            <h3>Mendukung Koordinasi</h3>
+            <h3>Pantau Status Laporan</h3>
             <p>
-              Data laporan, pengajuan, dan hasil survei dapat
-              menjadi informasi pendukung bagi pihak terkait.
+              Pantau status laporan yang sudah kamu kirim, apakah sedang diproses, disurvei, atau sudah ada tindak lanjut.
             </p>
-            <Link href="/artikel/3" className="article-link link-green">
-              Kolaborasi Lintas Sektor <ArrowRightInline />
+            <Link href="/dashboard/warga/laporan" className="article-link link-green">
+              Cek Status Laporan <ArrowRightInline />
             </Link>
           </div>
         </div>
       </section>
 
-      {/* METODOLOGI */}
+      {/* METODOLOGI (4 KARTU) */}
       <section className="method-section">
         <div className="method-header">
           <span>METODOLOGI & ALUR KERJA</span>
-          <h2>Bagaimana J-GIS Menghasilkan Analisis Presisi</h2>
+          <h2>Bagaimana JANGKAR Bekerja</h2>
         </div>
 
-        <div className="method-grid">
+        {/* Grid diubah menjadi 4 kolom */}
+        <div 
+          className="method-grid" 
+          style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}
+        >
+          {/* Langkah 1 */}
           <div className="method-card">
             <div className="method-card-top">
               <div className="method-number number-gray">01</div>
               <div className="method-icon icon-gray">
-                <Satellite size={28} />
+                <Send size={28} />
               </div>
             </div>
-            <h3>Akuisisi & Survei Lapangan</h3>
-            <ul>
-              <li>Pengukuran lintasan resistivitas batuan</li>
-              <li>Verifikasi koordinat ground control point</li>
-            </ul>
+            <h3>Laporkan</h3>
+            <p style={{ fontSize: '14px', color: 'var(--text-light)', lineHeight: '1.6' }}>
+              Masyarakat menyampaikan laporan kondisi kekeringan.
+            </p>
           </div>
 
+          {/* Langkah 2 */}
           <div className="method-card">
             <div className="method-card-top">
-              <div className="method-number number-green">02</div>
+              <div className="method-number number-blue">02</div>
+              <div className="method-icon icon-blue">
+                <FileText size={28} />
+              </div>
+            </div>
+            <h3>Informasi Terpetakan</h3>
+            <p style={{ fontSize: '14px', color: 'var(--text-light)', lineHeight: '1.6' }}>
+              Laporan disajikan berdasarkan lokasi pada peta.
+            </p>
+          </div>
+
+          {/* Langkah 3 */}
+          <div className="method-card">
+            <div className="method-card-top">
+              <div className="method-number number-orange">03</div>
+              <div className="method-icon icon-orange">
+                <Search size={28} />
+              </div>
+            </div>
+            <h3>Survei dan Pengajuan</h3>
+            <p style={{ fontSize: '14px', color: 'var(--text-light)', lineHeight: '1.6' }}>
+              Pengguna dapat mengajukan kebutuhan droping air atau survei geolistrik.
+            </p>
+          </div>
+
+          {/* Langkah 4 */}
+          <div className="method-card">
+            <div className="method-card-top">
+              <div className="method-number number-green">04</div>
               <div className="method-icon icon-green">
-                <Cpu size={28} />
+                <ShieldCheck size={28} />
               </div>
             </div>
-            <h3>Pemrosesan & Analisis Spasial</h3>
-            <ul>
-              <li>Perhitungan indeks spektral vegetasi & air</li>
-              <li>Pemodelan lapisan hidrogeologi formasi</li>
-            </ul>
-          </div>
-
-          <div className="method-card">
-            <div className="method-card-top">
-              <div className="method-number number-gray">03</div>
-              <div className="method-icon icon-gray">
-                <Monitor size={28} />
-              </div>
-            </div>
-            <h3>Diseminasi WebGIS Interaktif</h3>
-            <ul>
-              <li>Akses multi-platform via peramban desktop</li>
-              <li>Rekomendasi mitigasi & pengeboran air</li>
-            </ul>
+            <h3>Dukung Penanganan</h3>
+            <p style={{ fontSize: '14px', color: 'var(--text-light)', lineHeight: '1.6' }}>
+              Informasi laporan, survei, dan mitigasi dapat digunakan sebagai pendukung penanganan kekeringan.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* ARTIKEL TERKAIT */}
+      {/* KATALOG DATA (SLIDER / BISA DIGESER) */}
       <section className="article-section">
-        <div className="article-header">
-          <h2>Artikel Terkait</h2>
+        <div className="article-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+          <h2>Artikel & Panduan Terkait</h2>
+          <span style={{ fontSize: '14px', color: '#666' }}>Geser untuk melihat selengkapnya →</span>
         </div>
 
-        <div className="article-grid">
-          <div className="article-card">
-            <div className="article-image bg-blue">
-              <span className="article-icon">
-                <Droplets size={40} />
-              </span>
+        {/* CONTAINER SLIDER */}
+        <div 
+          style={{ 
+            display: 'flex', 
+            gap: '24px', 
+            overflowX: 'auto', 
+            paddingBottom: '24px', 
+            scrollSnapType: 'x mandatory',
+            scrollbarWidth: 'thin' // Untuk Firefox
+          }}
+        >
+          {katalogData.map((item) => (
+            <div 
+              key={item.id} 
+              className="article-card" 
+              style={{ 
+                minWidth: '320px', // Lebar card dikunci agar bisa digeser
+                maxWidth: '320px',
+                scrollSnapAlign: 'start', // Agar berhenti rapi saat digeser
+                flexShrink: 0 
+              }}
+            >
+              <div className={`article-image ${item.bgColor}`}>
+                <span className="article-icon">{item.icon}</span>
+              </div>
+              <div className="article-content">
+                <h3>{item.title}</h3>
+                <p style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                  {item.desc}
+                </p>
+                <Link href={item.link} className={`article-link ${item.linkClass}`}>
+                  Baca Selengkapnya <ArrowRightInline />
+                </Link>
+              </div>
             </div>
-            <div className="article-content">
-              <h3>Sebaran Kekeringan Meteorologis dan Implikasinya di Kabupaten Jember</h3>
-              <p>
-                Apasri dkk. melakukan penelitian tentang kekeringan
-                meteorologis di Kabupaten Jember pada periode 2004-2023.
-              </p>
-              <Link href="/artikel/1" className="article-link link-blue">
-                Baca Artikel <ArrowRightInline />
-              </Link>
-            </div>
-          </div>
-
-          <div className="article-card">
-            <div className="article-image bg-brown">
-              <span className="article-icon">
-                <Sun size={40} />
-              </span>
-            </div>
-            <div className="article-content">
-              <h3>Analisis Kekeringan Menggunakan SPI dan RAI di DAS Bedadung</h3>
-              <p>
-                Penelitian tahun 2026 ini menggunakan SPI dan Rainfall
-                Anomaly Index (RAI) untuk mengevaluasi karakteristik
-                kekeringan.
-              </p>
-              <Link href="/artikel/2" className="article-link link-brown">
-                Baca Artikel <ArrowRightInline />
-              </Link>
-            </div>
-          </div>
-
-          <div className="article-card">
-            <div className="article-image bg-dark-blue">
-              <span className="article-icon">
-                <Layers size={40} />
-              </span>
-            </div>
-            <div className="article-content">
-              <h3>Pemetaan Muka Air Tanah Berbasis SIG sebagai Dasar Mitigasi</h3>
-              <p>
-                Penelitian ini mengambil lokasi Desa Sumberping,
-                Kabupaten Jember dan menggunakan data kedalaman muka air
-                tanah dari sumur masyarakat.
-              </p>
-              <Link href="/artikel/3" className="article-link link-dark-blue">
-                Baca Artikel <ArrowRightInline />
-              </Link>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
     </>

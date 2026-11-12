@@ -12,7 +12,6 @@ import {
   Users,
   Satellite,
   Monitor,
-  LayoutDashboard,
   Droplets,
   Sun,
   Layers,
@@ -20,10 +19,9 @@ import {
   Phone,
   ArrowRight,
   Cpu,
-  Send,       // Tambahan untuk Metodologi
-  FileText,   // Tambahan untuk Metodologi
-  Search,     // Tambahan untuk Metodologi
-  PlusCircle, // Tambahan untuk Katalog Data
+  Send, // Tambahan: Untuk ikon Lapor
+  FileText, // Tambahan: Untuk ikon Info Terpetakan
+  Search, // Tambahan: Untuk ikon Survei
 } from "@/lib/icons";
 
 function ArrowRightInline() {
@@ -36,7 +34,6 @@ function ArrowRightInline() {
 }
 
 export default function HomePage() {
-  // Data untuk Katalog (5 Data)
   const katalogData = [
     {
       id: 1,
@@ -114,17 +111,17 @@ export default function HomePage() {
           <div className="hero-section">
             <div className="hero-content">
               <span className="hero-badge">
-                JEMBER GEOGRAPHIC INFORMATION SYSTEM
+                Antisipasi dan Mitigasi Kekeringan berbasis Geospasial Portal
               </span>
               <h1>
-                Informasi Spasial
+                JANGKAR
                 <br />
-                <span>Jember</span> Dalam Satu Platform
+                <span>Jember</span>
               </h1>
               <p>
-                J-GIS merupakan platform informasi geografis yang membantu
-                masyarakat dan pemerintah dalam mengakses informasi spasial
-                Kabupaten Jember secara mudah dan terintegrasi.
+                JANGKAR (Jember Antisipasi dan Mitigasi Kekeringan berbasis Geospasial Portal) merupakan sistem informasi berbasis WebGIS yang 
+                dikembangkan sebagai Dashboard Portal Mitigasi Bencana Kekeringan untuk mendukung penyediaan dan pengelolaan 
+                informasi kekeringan di wilayah Kabupaten Jember.
               </p>
               <div className="hero-actions">
                 <Link href="/auth/login" className="btn-primary">
@@ -154,19 +151,16 @@ export default function HomePage() {
                 <div className="map-pin pin-2"><MapPin size={32} /></div>
                 <div className="map-pin pin-3"><MapPin size={32} /></div>
 
-                {/* BADGE J-GIS */}
+                {/* BADGE JANGKAR */}
                 <div style={{ position: "absolute", top: 12, left: 12, background: "#b91c1c", color: "#fff", fontSize: 11, fontWeight: "bold", padding: "4px 10px", borderRadius: "999px", letterSpacing: 0.5, zIndex: 5 }}>
-                  J-GIS
+                  JANGKAR
                 </div>
                 <div style={{ position: "absolute", top: 12, right: 12, background: "#fff", color: "#b91c1c", fontSize: 11, fontWeight: "bold", padding: "4px 10px", borderRadius: "999px", border: "1.5px solid #b91c1c", letterSpacing: 0.5, zIndex: 5 }}>
-                  J-GIS
-                </div>
-                <div style={{ position: "absolute", bottom: 12, right: 12, background: "#b91c1c", color: "#fff", fontSize: 11, fontWeight: "bold", padding: "4px 10px", borderRadius: "999px", letterSpacing: 0.5, zIndex: 5 }}>
-                  J-GIS
+                  JANGKAR
                 </div>
 
                 <div className="map-info">
-                  <strong>J-GIS</strong>
+                  <strong>JANGKAR</strong>
                   <span>Peta Interaktif Kabupaten Jember</span>
                 </div>
               </div>
@@ -221,14 +215,14 @@ export default function HomePage() {
         {/* FEATURES */}
         <section className="features-section">
           <div className="section-heading">
-            <span>Keunggulan J-GIS</span>
-            <h2>Mitigasi &<br />Pengelolaan Wilayah</h2>
+            <span>KEUNGGULAN PLATFORM</span>
+            <h2>Keunggulan Utama JANGKAR dalam Mitigasi<br />Bencana Kekeringan</h2>
           </div>
 
           <div className="feature-grid">
             <div className="feature-card">
               <div className="feature-icon icon-red"><Map size={32} /></div>
-              <h3>Informasi Berbasis Lokal</h3>
+              <h3>Informasi Berbasis Lokasi</h3>
               <p>Informasi kekeringan disajikan berdasarkan lokasi sehingga kondisi di setiap wilayah lebih mudah dipahami.</p>
               <Link href="/artikel/3" className="article-link link-red">
                 Data Spasial Presisi <ArrowRightInline />
@@ -264,13 +258,14 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* METODOLOGI (4 KARTU) */}
+        {/* METODOLOGI (SUDAH MENJADI 4 KARTU) */}
         <section className="method-section">
           <div className="method-header">
             <span>METODOLOGI & ALUR KERJA</span>
-            <h2>Bagaimana J-GIS Bekerja</h2>
+            <h2>Bagaimana JANGKAR Bekerja</h2>
           </div>
 
+          {/* Grid diubah menjadi 4 kolom menggunakan inline style agar otomatis rapi */}
           <div 
             className="method-grid" 
             style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}
@@ -325,7 +320,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* KATALOG DATA (SLIDER / 5 KARTU) */}
+        {/* KATALOG DATA (SLIDER / BISA DIGESER) */}
         <section className="article-section">
           <div className="article-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
             <h2>Katalog Data</h2>
@@ -378,10 +373,10 @@ export default function HomePage() {
           <div className="footer-left">
             <div className="footer-logo">
               <div className="footer-logo-icon">J</div>
-              <h3>J-GIS</h3>
+              <h3>JANGKAR</h3>
             </div>
             <p className="footer-desc">
-              J-GIS (Jember Geographic Information System) merupakan sistem
+              JANGKAR (Jember Geographic Information System) merupakan sistem
               informasi berbasis website yang dikembangkan sebagai Dashboard
               Portal Mitigasi Bencana untuk mendukung penyediaan dan
               pengelolaan informasi kekeringan di wilayah Kabupaten Jember.
@@ -416,7 +411,7 @@ export default function HomePage() {
         </div>
 
         <div className="footer-bottom">
-          <p>© 2026 J-GIS. All rights reserved.</p>
+          <p>© 2026 JANGKAR. All rights reserved.</p>
         </div>
       </footer>
     </main>
