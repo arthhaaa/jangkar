@@ -35,6 +35,7 @@ export {
   AlertCircle,
   Info,
   CheckCircle,
+  PlusCircle,
 
   // === Pengguna & Kolaborasi ===
   Users,
