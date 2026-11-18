@@ -14,14 +14,17 @@ const MENU_CONFIG: Record<Role, { label: string; href: string }[]> = {
     { label: 'Beranda', href: '/dashboard/warga' },
     { label: 'Peta', href: '/dashboard/warga/peta' },
     { label: 'Laporan', href: '/dashboard/warga/laporan' },
+    { label: 'Pengajuan Dropping Air Bersih', href: '/dashboard/warga/pengajuan-dropping' },
+    { label: 'Pengajuan Survei Geolistrik', href: '/dashboard/warga/pengajuan-geolistrik' },
   ],
   petugas: [
     { label: 'Beranda', href: '/dashboard/petugas' },
-    { label: 'Peta Lapangan', href: '/dashboard/petugas/lapangan' },
+    { label: 'Peta', href: '/dashboard/petugas/lapangan' },
     { label: 'Survei Laporan', href: '/dashboard/petugas/survei/laporan' },
     { label: 'Survei Geolistrik', href: '/dashboard/petugas/survei/geolistrik' },
   ],
   admin: [
+    { label: 'Beranda', href: '/dashboard/admin' },
     { label: 'Laporan', href: '/dashboard/admin/validasi/laporan' },
     { label: 'Dropping Air', href: '/dashboard/admin/pengajuan-dropping' },
     { label: 'Pengajuan Geolistrik', href: '/dashboard/admin/pengajuan-geolistrik' },
@@ -29,8 +32,9 @@ const MENU_CONFIG: Record<Role, { label: string; href: string }[]> = {
     { label: 'Hasil Geolistrik', href: '/dashboard/admin/rekap-survey/geolistrik' },
   ],
   superadmin: [
+    { label: 'Beranda', href: '/dashboard/superadmin' },
     { label: 'Pengguna', href: '/dashboard/superadmin/users' },
-    { label: 'Peta Laporan', href: '/dashboard/superadmin/peta' }, // <-- DIUBAH
+    { label: 'Peta', href: '/dashboard/superadmin/peta' },
     { label: 'Laporan', href: '/dashboard/superadmin/laporan' },
     { label: 'Dropping Air', href: '/dashboard/superadmin/pengajuan-dropping' },
     { label: 'Pengajuan Geolistrik', href: '/dashboard/superadmin/pengajuan-geolistrik' },

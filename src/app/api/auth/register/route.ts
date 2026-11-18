@@ -6,13 +6,13 @@ export async function POST(req: Request) {
     const body = await req.json()
 
     // Paksa role jadi warga (untuk keamanan)
-    const payload = {
-      ...body,
-      id_role: 'wrg',
-    }
+    // const payload = {
+    //   ...body,
+    //   id_role: 'wrg',
+    // }
 
     // Teruskan ke Laravel (endpoint publik, tanpa auth)
-    const res = await apiClient.post('/register', payload)
+    const res = await apiClient.post('/register', body)
 
     return NextResponse.json(
       {

@@ -17,6 +17,8 @@ import {
   MapPin,
   ClipboardList,
   ShieldCheck,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 
@@ -43,6 +45,7 @@ export default function RegisterPage() {
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
+  const [pernyataan, setPernyataan] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [globalError, setGlobalError] = useState("");
   const [success, setSuccess] = useState("");
@@ -83,22 +86,67 @@ export default function RegisterPage() {
     );
   };
 
+  const getPasswordStrength = (pass: string) => {
+    if (!pass)
+      return {
+        score: 0,
+        label: "",
+        color: "",
+        checks: { length: false, upper: false, lower: false, number: false, symbol: false },
+      };
+
+    const checks = {
+      length: pass.length >= 8,
+      upper: /[A-Z]/.test(pass),
+      lower: /[a-z]/.test(pass),
+      number: /[0-9]/.test(pass),
+      symbol: /[^A-Za-z0-9]/.test(pass),
+    };
+
+    const score = Object.values(checks).filter(Boolean).length;
+
+    let label = "Sangat Lemah";
+    let color = "#dc2626";
+    if (score === 3) { label = "Cukup"; color = "#f59e0b"; }
+    if (score === 4) { label = "Kuat"; color = "#10b981"; }
+    if (score === 5) { label = "Sangat Kuat"; color = "#059669"; }
+
+    return { score, label, color, checks };
+  };
+
+  const passwordStrength = getPasswordStrength(form.password);
+
   const validate = () => {
     const newErrors: Record<string, string> = {};
     if (!form.email) newErrors.email = "Email wajib diisi.";
     else if (!form.email.includes("@")) newErrors.email = "Format email tidak valid.";
+    
     if (!form.nama) newErrors.nama = "Nama panjang wajib diisi.";
     else if (form.nama.length < 3) newErrors.nama = "Nama minimal 3 karakter.";
-    if (!form.password) newErrors.password = "Password wajib diisi.";
-    else if (form.password.length < 6) newErrors.password = "Password minimal 6 karakter.";
+
+    if (!form.password) {
+      newErrors.password = "Password wajib diisi.";
+    } else if (passwordStrength.score < 5) {
+      newErrors.password = "Password harus memenuhi semua kriteria (Kuat).";
+    }
+
     if (!form.passwordConfirm) newErrors.passwordConfirm = "Konfirmasi password wajib diisi.";
-    else if (form.password !== form.passwordConfirm) newErrors.passwordConfirm = "Password dan konfirmasi tidak sama.";
+    else if (form.password !== form.passwordConfirm)
+      newErrors.passwordConfirm = "Password dan konfirmasi tidak sama.";
+
     if (!form.nik) newErrors.nik = "NIK wajib diisi.";
     else if (!/^\d{16}$/.test(form.nik)) newErrors.nik = "NIK harus 16 digit angka.";
+
     if (!form.alamat) newErrors.alamat = "Alamat wajib diisi.";
+
+    // Validasi No HP
     if (!form.noHp) newErrors.noHp = "No. HP wajib diisi.";
-    else if (!/^\d{10,13}$/.test(form.noHp)) newErrors.noHp = "No. HP harus 10-13 digit angka.";
+    else if (form.noHp.length < 9) newErrors.noHp = "No. HP minimal 9 digit.";
+    else if (form.noHp.length > 11) newErrors.noHp = "No. HP maksimal 11 digit.";
+
     if (!form.lokasi) newErrors.lokasi = "Lokasi wajib diambil.";
+    if (!pernyataan) newErrors.pernyataan = "Pernyataan kebenaran wajib dicentang.";
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -116,6 +164,12 @@ export default function RegisterPage() {
     setGlobalError("");
     setLoading(true);
     try {
+      // Ubah "8123456789" jadi "08123456789" agar diterima backend (max 13 karakter)
+      let noHpForBackend = form.noHp;
+      if (noHpForBackend.startsWith("8")) {
+        noHpForBackend = "0" + noHpForBackend;
+      }
+
       const payload = {
         email: form.email,
         nama_panjang: form.nama,
@@ -123,8 +177,8 @@ export default function RegisterPage() {
         password_confirmation: form.passwordConfirm,
         nik: form.nik,
         alamat: form.alamat,
-        no_hp: form.noHp,
-        id_role: "wrg",
+        no_hp: noHpForBackend, //
+        pernyataan_kebenaran: pernyataan, //
         lokasi: coords
           ? { type: "Point", coordinates: [coords.lng, coords.lat] }
           : null,
@@ -162,7 +216,6 @@ export default function RegisterPage() {
 
   return (
     <>
-      {/* NAVBAR */}
       <Navbar />
 
       <div className="register-page" style={{ paddingTop: 80 }}>
@@ -218,6 +271,38 @@ export default function RegisterPage() {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
+
+                {form.password && (
+                  <div style={{ marginTop: 8, padding: "8px 12px", background: "#f9fafb", borderRadius: 6, border: "1px solid #e5e7eb" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, fontSize: 12 }}>
+                      <span style={{ color: "#6b7280" }}>Kekuatan Password:</span>
+                      <span style={{ fontWeight: 700, color: passwordStrength.color }}>{passwordStrength.label}</span>
+                    </div>
+
+                    <div style={{ width: "100%", height: 6, background: "#e5e7eb", borderRadius: 3, overflow: "hidden", marginBottom: 8 }}>
+                      <div style={{ height: "100%", width: `${(passwordStrength.score / 5) * 100}%`, background: passwordStrength.color, transition: "all 0.3s ease" }} />
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.length ? "#10b981" : "#9ca3af" }}>
+                        {passwordStrength.checks.length ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Minimal 8 karakter
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.upper ? "#10b981" : "#9ca3af" }}>
+                        {passwordStrength.checks.upper ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Huruf besar (A-Z)
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.lower ? "#10b981" : "#9ca3af" }}>
+                        {passwordStrength.checks.lower ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Huruf kecil (a-z)
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.number ? "#10b981" : "#9ca3af" }}>
+                        {passwordStrength.checks.number ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Angka (0-9)
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.symbol ? "#10b981" : "#9ca3af" }}>
+                        {passwordStrength.checks.symbol ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Simbol (misal: !@#$%)
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {errors.password && <span className="field-error">{errors.password}</span>}
               </div>
 
@@ -272,17 +357,43 @@ export default function RegisterPage() {
                 {errors.alamat && <span className="field-error">{errors.alamat}</span>}
               </div>
 
+              {/*FIX NO HP: Dibuat kotak manual tanpa class bawaan agar anti-nabrak */}
               <div className="form-group">
-                <div className="input-with-icon">
-                  <Phone size={18} className="input-icon" />
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    border: "1px solid #cfcfcf",
+                    borderRadius: "8px",
+                    padding: "0 14px",
+                    background: "#fff",
+                    height: "48px", // Samakan dengan tinggi input lain
+                  }}
+                >
+                  <Phone size={18} style={{ color: "#9ca3af", marginRight: "10px" }} />
+                  <span style={{ color: "#374151", fontWeight: 600, marginRight: "8px" }}>
+                    +62
+                  </span>
                   <input
-                    type="text"
-                    placeholder="No. HP"
-                    maxLength={13}
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="8123456789"
                     value={form.noHp}
-                    onChange={(e) =>
-                      handleChange("noHp", e.target.value.replace(/\D/g, ""))
-                    }
+                    onChange={(e) => {
+                      let digits = e.target.value.replace(/\D/g, "");
+                      if (digits.startsWith("0")) digits = digits.slice(1);
+                      digits = digits.slice(0, 11);
+                      handleChange("noHp", digits);
+                    }}
+                    style={{
+                      border: "none",
+                      outline: "none",
+                      background: "transparent",
+                      flex: 1,
+                      width: "100%",
+                      padding: 0,
+                      fontSize: "15px",
+                    }}
                   />
                 </div>
                 {errors.noHp && <span className="field-error">{errors.noHp}</span>}
@@ -311,13 +422,33 @@ export default function RegisterPage() {
 
               {coords && (
                 <div className="form-group">
-                  <LocationMap
-                    lat={coords.lat}
-                    lng={coords.lng}
-                    label={form.nama || "Lokasi Anda"}
-                  />
+                  <div style={{ height: "250px", width: "100%", borderRadius: "8px", overflow: "hidden", border: "1px solid #cfcfcf" }}>
+                    <LocationMap
+                      lat={coords.lat}
+                      lng={coords.lng}
+                      label={form.nama || "Lokasi Anda"}
+                    />
+                  </div>
                 </div>
               )}
+
+              <div className="form-group">
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, color: "#374151", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={pernyataan}
+                    onChange={(e) => {
+                      setPernyataan(e.target.checked);
+                      setErrors({ ...errors, pernyataan: "" });
+                    }}
+                    style={{ marginTop: 2 }}
+                  />
+                  <span>
+                    Saya menyatakan bahwa informasi yang saya isikan adalah <strong>benar</strong> dan dapat dipertanggungjawabkan.
+                  </span>
+                </label>
+                {errors.pernyataan && <span className="field-error">{errors.pernyataan}</span>}
+              </div>
 
               <button className="login-submit" type="submit" disabled={loading}>
                 {loading ? "MEMPROSES..." : "SIMPAN"}
@@ -380,7 +511,7 @@ export default function RegisterPage() {
                 <div><strong>Nama:</strong> {form.nama}</div>
                 <div><strong>NIK:</strong> {form.nik}</div>
                 <div><strong>Alamat:</strong> {form.alamat}</div>
-                <div><strong>No. HP:</strong> {form.noHp}</div>
+                <div><strong>No. HP:</strong> +62 {form.noHp}</div>
                 <div><strong>Lokasi:</strong> {form.lokasi || "-"}</div>
               </div>
               <div className="modal-actions">

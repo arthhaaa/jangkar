@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import ModalPopup from '@/components/ModalPopup'
@@ -18,6 +18,8 @@ import {
   ClipboardList,
   ShieldCheck,
   ChevronDown,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 
 const LocationMap = dynamic(() => import("@/components/LocationMap"), {
@@ -36,6 +38,7 @@ export default function RegisterBySuperadminPage() {
     email: "",
     nama: "",
     password: "",
+    passwordConfirm: "",
     nik: "",
     alamat: "",
     noHp: "",
@@ -46,6 +49,7 @@ export default function RegisterBySuperadminPage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showConfirm, setShowConfirm] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -56,11 +60,51 @@ export default function RegisterBySuperadminPage() {
   const [notifType, setNotifType] = useState<'success' | 'error'>('success')
   const [notifMsg, setNotifMsg] = useState('')
 
+  // === Efek untuk mereset lokasi jika role diubah ke Admin ===
+  useEffect(() => {
+    if (form.role === "admin") {
+      setForm((prev) => ({ ...prev, lokasi: "" }));
+      setCoords(null);
+      setErrors((prev) => ({ ...prev, lokasi: "" }));
+    }
+  }, [form.role]);
+
   // === Update field ===
   const handleChange = (field: string, value: string) => {
     setForm({ ...form, [field]: value });
     setErrors({ ...errors, [field]: "" });
   };
+
+  // === Fungsi Cek Kekuatan Password ===
+  const getPasswordStrength = (pass: string) => {
+    if (!pass)
+      return {
+        score: 0,
+        label: "",
+        color: "",
+        checks: { length: false, upper: false, lower: false, number: false, symbol: false },
+      };
+
+    const checks = {
+      length: pass.length >= 8,
+      upper: /[A-Z]/.test(pass),
+      lower: /[a-z]/.test(pass),
+      number: /[0-9]/.test(pass),
+      symbol: /[^A-Za-z0-9]/.test(pass),
+    };
+
+    const score = Object.values(checks).filter(Boolean).length;
+
+    let label = "Sangat Lemah";
+    let color = "#dc2626";
+    if (score === 3) { label = "Cukup"; color = "#f59e0b"; }
+    if (score === 4) { label = "Kuat"; color = "#10b981"; }
+    if (score === 5) { label = "Sangat Kuat"; color = "#059669"; }
+
+    return { score, label, color, checks };
+  };
+
+  const passwordStrength = getPasswordStrength(form.password);
 
   // === Ambil lokasi GPS ===
   const handleGetLocation = () => {
@@ -87,7 +131,6 @@ export default function RegisterBySuperadminPage() {
       (error) => {
         setLoadingLocation(false);
         
-        // Mengganti alert() dengan Modal Popup
         if (error.code === error.PERMISSION_DENIED) {
           setNotifMsg("Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda.")
         } else {
@@ -110,8 +153,17 @@ export default function RegisterBySuperadminPage() {
     if (!form.nama) newErrors.nama = "Nama panjang wajib diisi.";
     else if (form.nama.length < 3) newErrors.nama = "Nama minimal 3 karakter.";
 
-    if (!form.password) newErrors.password = "Password wajib diisi.";
-    else if (form.password.length < 6) newErrors.password = "Password minimal 6 karakter.";
+    if (!form.password) {
+      newErrors.password = "Password wajib diisi.";
+    } else if (passwordStrength.score < 5) {
+      newErrors.password = "Password harus memenuhi semua kriteria (Kuat).";
+    }
+
+    if (!form.passwordConfirm) {
+      newErrors.passwordConfirm = "Konfirmasi password wajib diisi.";
+    } else if (form.password !== form.passwordConfirm) {
+      newErrors.passwordConfirm = "Password dan konfirmasi tidak sama.";
+    }
 
     if (!form.nik) newErrors.nik = "NIK wajib diisi.";
     else if (!/^\d{16}$/.test(form.nik)) newErrors.nik = "NIK harus 16 digit angka.";
@@ -121,7 +173,10 @@ export default function RegisterBySuperadminPage() {
     if (!form.noHp) newErrors.noHp = "No. HP wajib diisi.";
     else if (!/^\d{10,13}$/.test(form.noHp)) newErrors.noHp = "No. HP harus 10-13 digit angka.";
 
-    if (!form.lokasi) newErrors.lokasi = "Lokasi wajib diambil.";
+    // Validasi Lokasi HANYA JIKA role adalah Petugas Lapangan
+    if (form.role === "petugas_lapangan" && !form.lokasi) {
+      newErrors.lokasi = "Lokasi wajib diambil untuk Petugas Lapangan.";
+    }
 
     if (!form.role) newErrors.role = "Role wajib dipilih.";
 
@@ -144,18 +199,19 @@ export default function RegisterBySuperadminPage() {
     setLoading(true);
 
     try {
-      // Map role value → id_role Laravel
       const idRole = form.role === "admin" ? "adm" : "ptg";
 
       const payload = {
         email: form.email,
         nama_panjang: form.nama,
         password: form.password,
+        password_confirmation: form.passwordConfirm,
         nik: form.nik,
         alamat: form.alamat,
         no_hp: form.noHp,
         id_role: idRole,
-        lokasi: coords
+        // Kirim lokasi hanya jika role bukan admin
+        lokasi: form.role !== "admin" && coords
           ? { type: "Point", coordinates: [coords.lng, coords.lat] }
           : null,
       };
@@ -174,7 +230,6 @@ export default function RegisterBySuperadminPage() {
           (data.errors ? Object.values(data.errors).flat().join(", ") : null) ??
           "Gagal menyimpan user.";
 
-        // Tampilkan error via Modal
         setNotifMsg(errorMsg)
         setNotifType("error")
         setNotifOpen(true)
@@ -182,7 +237,6 @@ export default function RegisterBySuperadminPage() {
         return;
       }
 
-      // Tampilkan sukses via Modal
       setNotifMsg(`Akun ${ROLE_OPTIONS.find((r) => r.value === form.role)?.label} berhasil dibuat!`)
       setNotifType("success")
       setNotifOpen(true)
@@ -192,6 +246,7 @@ export default function RegisterBySuperadminPage() {
         email: "",
         nama: "",
         password: "",
+        passwordConfirm: "",
         nik: "",
         alamat: "",
         noHp: "",
@@ -280,7 +335,7 @@ export default function RegisterBySuperadminPage() {
               {errors.nama && <span className="field-error">{errors.nama}</span>}
             </div>
 
-            {/* Password */}
+            {/* Password + Indikator */}
             <div className="form-group">
               <div className="input-with-icon password-input">
                 <Lock size={18} className="input-icon" />
@@ -298,7 +353,60 @@ export default function RegisterBySuperadminPage() {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+
+              {form.password && (
+                <div style={{ marginTop: 8, padding: "8px 12px", background: "#f9fafb", borderRadius: 6, border: "1px solid #e5e7eb" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, fontSize: 12 }}>
+                    <span style={{ color: "#6b7280" }}>Kekuatan Password:</span>
+                    <span style={{ fontWeight: 700, color: passwordStrength.color }}>{passwordStrength.label}</span>
+                  </div>
+
+                  <div style={{ width: "100%", height: 6, background: "#e5e7eb", borderRadius: 3, overflow: "hidden", marginBottom: 8 }}>
+                    <div style={{ height: "100%", width: `${(passwordStrength.score / 5) * 100}%`, background: passwordStrength.color, transition: "all 0.3s ease" }} />
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.length ? "#10b981" : "#9ca3af" }}>
+                      {passwordStrength.checks.length ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Minimal 8 karakter
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.upper ? "#10b981" : "#9ca3af" }}>
+                      {passwordStrength.checks.upper ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Huruf besar (A-Z)
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.lower ? "#10b981" : "#9ca3af" }}>
+                      {passwordStrength.checks.lower ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Huruf kecil (a-z)
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.number ? "#10b981" : "#9ca3af" }}>
+                      {passwordStrength.checks.number ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Angka (0-9)
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, color: passwordStrength.checks.symbol ? "#10b981" : "#9ca3af" }}>
+                      {passwordStrength.checks.symbol ? <CheckCircle2 size={14} /> : <XCircle size={14} />} Simbol (misal: !@#$%)
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {errors.password && <span className="field-error">{errors.password}</span>}
+            </div>
+
+            {/* Konfirmasi Password */}
+            <div className="form-group">
+              <div className="input-with-icon password-input">
+                <Lock size={18} className="input-icon" />
+                <input
+                  type={showPasswordConfirm ? "text" : "password"}
+                  placeholder="Konfirmasi Password"
+                  value={form.passwordConfirm}
+                  onChange={(e) => handleChange("passwordConfirm", e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="toggle-password"
+                  onClick={() => setShowPasswordConfirm(!showPasswordConfirm)}
+                >
+                  {showPasswordConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {errors.passwordConfirm && <span className="field-error">{errors.passwordConfirm}</span>}
             </div>
 
             {/* NIK */}
@@ -349,37 +457,40 @@ export default function RegisterBySuperadminPage() {
               {errors.noHp && <span className="field-error">{errors.noHp}</span>}
             </div>
 
-            {/* Lokasi GPS */}
-            <div className="form-group">
-              <label className="form-label">Lokasi Anda</label>
-              <div className="input-with-icon location-input">
-                <input
-                  type="text"
-                  placeholder="Klik tombol untuk mengambil lokasi"
-                  value={form.lokasi}
-                  readOnly
-                />
-                <button
-                  type="button"
-                  className="btn-location"
-                  onClick={handleGetLocation}
-                  disabled={loadingLocation}
-                >
-                  {loadingLocation ? "⏳ Mencari..." : "📍 Ambil Lokasi"}
-                </button>
-              </div>
-              {errors.lokasi && <span className="field-error">{errors.lokasi}</span>}
-            </div>
+            {/* Lokasi GPS & Peta (Hanya Muncul Jika Bukan Admin) */}
+            {form.role !== "admin" && (
+              <>
+                <div className="form-group">
+                  <label className="form-label">Lokasi Anda</label>
+                  <div className="input-with-icon location-input">
+                    <input
+                      type="text"
+                      placeholder="Klik tombol untuk mengambil lokasi"
+                      value={form.lokasi}
+                      readOnly
+                    />
+                    <button
+                      type="button"
+                      className="btn-location"
+                      onClick={handleGetLocation}
+                      disabled={loadingLocation}
+                    >
+                      {loadingLocation ? "⏳ Mencari..." : "📍 Ambil Lokasi"}
+                    </button>
+                  </div>
+                  {errors.lokasi && <span className="field-error">{errors.lokasi}</span>}
+                </div>
 
-            {/* Peta */}
-            {coords && (
-              <div className="form-group">
-                <LocationMap
-                  lat={coords.lat}
-                  lng={coords.lng}
-                  label={form.nama || "Lokasi Anda"}
-                />
-              </div>
+                {coords && (
+                  <div className="form-group">
+                    <LocationMap
+                      lat={coords.lat}
+                      lng={coords.lng}
+                      label={form.nama || "Lokasi Anda"}
+                    />
+                  </div>
+                )}
+              </>
             )}
 
             <button className="login-submit" type="submit" disabled={loading}>
@@ -460,7 +571,10 @@ export default function RegisterBySuperadminPage() {
               <div><strong>NIK:</strong> {form.nik}</div>
               <div><strong>Alamat:</strong> {form.alamat}</div>
               <div><strong>No. HP:</strong> {form.noHp}</div>
-              <div><strong>Lokasi:</strong> {form.lokasi || "-"}</div>
+              {/* Sembunyikan lokasi di konfirmasi jika admin */}
+              {form.role !== "admin" && (
+                <div><strong>Lokasi:</strong> {form.lokasi || "-"}</div>
+              )}
             </div>
 
             <div className="modal-actions">

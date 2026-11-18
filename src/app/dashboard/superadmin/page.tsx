@@ -29,7 +29,7 @@ function ArrowRightInline() {
   )
 }
 
-export default function SuperSuperSuperAdminDashboard() {
+export default function SuperAdminDashboard() {
   // Data Dummy untuk Katalog Artikel (Slider)
   const katalogData = [
     {
@@ -86,7 +86,7 @@ export default function SuperSuperSuperAdminDashboard() {
         <div className="hero-section">
           <div className="hero-content">
             <span className="hero-badge">
-              SELAMAT DATANG DI PORTAL SuperSuperSuperAdmin JANGKAR
+              SELAMAT DATANG DI PORTAL SuperAdmin JANGKAR
             </span>
             <h1>
               Pantau Kondisi
@@ -99,7 +99,7 @@ export default function SuperSuperSuperAdminDashboard() {
               dan terintegrasi langsung dari perangkatmu.
             </p>
             <div className="hero-actions">
-              <Link href="/dashboard/SuperSuperSuperAdmin/laporan/buat" className="btn-primary">
+              <Link href="/dashboard/SuperAdmin/laporan/buat" className="btn-primary">
                 Buat Laporan Baru
               </Link>
               <Link href="/peta" className="btn-secondary">
@@ -121,7 +121,7 @@ export default function SuperSuperSuperAdminDashboard() {
                 <MapPin size={32} />
               </div>
               <div className="map-info">
-                <strong>JANGKAR SuperSuperSuperAdmin</strong>
+                <strong>JANGKAR SuperAdmin</strong>
                 <span>Peta Interaktif Kabupaten Jember</span>
               </div>
             </div>
@@ -140,7 +140,7 @@ export default function SuperSuperSuperAdminDashboard() {
               </div>
               <div className="stat-card-bottom">
                 <h3>Laporan Kekeringan</h3>
-                <Link href="/dashboard/SuperSuperSuperAdmin/laporan" className="stat-link link-orange">
+                <Link href="/dashboard/SuperAdmin/laporan" className="stat-link link-orange">
                   Lihat Riwayat Laporan <ArrowRightInline />
                 </Link>
               </div>
@@ -182,7 +182,7 @@ export default function SuperSuperSuperAdminDashboard() {
       {/* FEATURES */}
       <section className="features-section">
         <div className="section-heading">
-          <span>Layanan SuperSuperSuperAdmin</span>
+          <span>Layanan SuperAdmin</span>
           <h2>
             Mudah, Cepat, &<br />
             Terintegrasi
@@ -211,7 +211,7 @@ export default function SuperSuperSuperAdminDashboard() {
             <p>
               Kamu bisa melaporkan kondisi sumur kering atau kekurangan air bersih langsung dari HP tanpa perlu datang ke kantor desa.
             </p>
-            <Link href="/dashboard/SuperSuperSuperAdmin/laporan/buat" className="article-link link-blue">
+            <Link href="/dashboard/SuperAdmin/laporan/buat" className="article-link link-blue">
               Buat Laporan Sekarang <ArrowRightInline />
             </Link>
           </div>

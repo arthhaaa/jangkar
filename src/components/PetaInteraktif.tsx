@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
 import { MapContainer, TileLayer, GeoJSON, Marker, useMap, ScaleControl, Popup, Pane, useMapEvents, Circle } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import * as turf from '@turf/turf' // ✅ IMPORT TURF UNTUK DISSOLVE
+import * as turf from '@turf/turf'
 import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets } from 'lucide-react'
 
 // ==========================================
@@ -26,8 +27,9 @@ const surveyIcon = L.divIcon({
   iconSize: [40, 40], iconAnchor: [20, 40],
 })
 
+// ✅ FUNGSI PEMBUAT ICON DENGAN WARNA BERDASARKAN STATUS
 const createCustomIcon = (jenis: string, status: string) => {
-  let color = '#f59e0b';
+  let color = '#f59e0b'; // Default: Kuning (Menunggu)
   let symbol = '⚠';
   let borderRadius = '4px';
   let rotation = 'rotate(45deg)';
@@ -35,22 +37,25 @@ const createCustomIcon = (jenis: string, status: string) => {
   let anchorSize: [number, number] = [15, 15];
 
   if (jenis === 'droping' || jenis === 'droping_air') {
-    color = '#3b82f6';
     symbol = '💧';
     borderRadius = '50% 50% 50% 0';
     rotation = 'rotate(-45deg)';
     innerRotation = 'rotate(45deg)';
     anchorSize = [15, 30];
   } else if (jenis === 'geolistrik') {
-    color = '#10b981';
     symbol = '⚡';
   }
 
   const s = (status || '').toLowerCase();
-  if (s === 'diterima' || s === 'selesai' || s === 'sp03') {
-    color = '#16a34a';
-  } else if (s === 'ditolak' || s === 'sp04') {
-    color = '#1d4ed8';
+  
+  if (s === 'diterima' || s === 'disetujui' || s === 'selesai' || s === 'sp03' || s === 'approved') {
+    color = '#22c55e'; 
+  } 
+  else if (s === 'ditolak' || s === 'rejected' || s === 'sp04') {
+    color = '#ef4444'; 
+  } 
+  else {
+    color = '#f59e0b'; 
   }
 
   return L.divIcon({
@@ -179,6 +184,7 @@ interface PetaProps {
 export default function PetaInteraktif({
   role, targetLocation, loading, laporanList = [], onMarkerClick, onMapClick, isModeLapor = false
 }: PetaProps) {
+  const router = useRouter()
   const [geoKecamatan, setGeoKecamatan] = useState<any>(null)
   const [geoDesa, setGeoDesa] = useState<any>(null)
 
@@ -207,7 +213,7 @@ export default function PetaInteraktif({
 
   useEffect(() => {
     if (!hideLayerPanel) {
-      fetch('/api/v1/peta/poligon-kecamatan')
+      fetch('/api/peta/poligon-kecamatan') 
         .then(res => {
           if (!res.ok) return { type: 'FeatureCollection', features: [] };
           return res.json();
@@ -221,7 +227,7 @@ export default function PetaInteraktif({
         })
         .catch(() => setGeoKecamatan(null));
 
-      fetch('/api/v1/peta/poligon-desa')
+      fetch('/api/peta/poligon-desa')
         .then(res => {
           if (!res.ok) return { type: 'FeatureCollection', features: [] };
           return res.json();
@@ -237,15 +243,21 @@ export default function PetaInteraktif({
     }
   }, [hideLayerPanel])
 
-  // ✅ DISSOLVE (MENGGABUNGKAN SEMUA KECAMATAN JADI 1 GARIS LUAR)
+  // ✅ LOGIKA FALLBACK: Gunakan geoDesa jika geoKecamatan kosong/error
   const geoKabupatenOutline = useMemo(() => {
-    if (!geoKecamatan?.features?.length) return null;
+    let sourceData = geoKecamatan;
+    
+    // Jika kecamatan kosong, gunakan desa
+    if (!sourceData?.features?.length && geoDesa?.features?.length) {
+      sourceData = geoDesa;
+    }
+
+    if (!sourceData?.features?.length) return null;
+    
     try {
-      // Menggabungkan semua poligon kecamatan menjadi satu geometri utuh
-      const merged = turf.union(turf.featureCollection(geoKecamatan.features));
+      const merged = turf.union(turf.featureCollection(sourceData.features));
       if (!merged) return null;
       
-      // Kembalikan sebagai FeatureCollection agar dibaca Leaflet
       return {
         type: 'FeatureCollection',
         features: [merged] 
@@ -254,14 +266,12 @@ export default function PetaInteraktif({
       console.error("Gagal membuat outline kabupaten", error);
       return null;
     }
-  }, [geoKecamatan]);
+  }, [geoKecamatan, geoDesa]);
 
 
   // ==========================================
   // STYLE LAYER DINAMIS BERDASARKAN PETA DASAR
   // ==========================================
-  // OSM: warna lembut agar tidak mengganggu informasi jalan.
-  // Satelit: turquoise transparan + garis kuning agar batas wilayah tetap terbaca.
   const isSatellite = mapType === 'satelit'
 
   const kecBaseStyle = {
@@ -295,23 +305,23 @@ export default function PetaInteraktif({
   const centerLat = targetLocation ? targetLocation[0] : -8.1724
   const centerLng = targetLocation ? targetLocation[1] : 113.7008
 
-  const normalizeJenis = (jenis: string | undefined): 'kekeringan' | 'geolistrik' | 'droping' => {
-    if (!jenis) return 'kekeringan'
-    const j = jenis.toLowerCase()
-    if (j === 'droping' || j === 'droping_air' || j === 'dropping') return 'droping'
-    if (j === 'geolistrik') return 'geolistrik'
+const normalizeJenis = (titik: string | undefined): 'kekeringan' | 'geolistrik' | 'droping' => {
+    if (!titik) return 'kekeringan'
+    const t = titik.toLowerCase()
+    if (t === 'droping' || t === 'droping_air' || t === 'dropping') return 'droping'
+    if (t === 'geolistrik') return 'geolistrik'
     return 'kekeringan'
   }
 
   const filteredLaporan = laporanList.filter((laporan) => {
-    const jenis = normalizeJenis(laporan.jenis_laporan)
-    return filterJenis[jenis]
+    const titik = normalizeJenis(laporan.titik_laporan)
+    return filterJenis[titik]
   })
 
   const countByJenis = {
-    kekeringan: laporanList.filter(l => normalizeJenis(l.jenis_laporan) === 'kekeringan').length,
-    geolistrik: laporanList.filter(l => normalizeJenis(l.jenis_laporan) === 'geolistrik').length,
-    droping: laporanList.filter(l => normalizeJenis(l.jenis_laporan) === 'droping').length,
+    kekeringan: laporanList.filter(l => normalizeJenis(l.titik_laporan) === 'kekeringan').length,
+    geolistrik: laporanList.filter(l => normalizeJenis(l.titik_laporan) === 'geolistrik').length,
+    droping: laporanList.filter(l => normalizeJenis(l.titik_laporan) === 'droping').length,
   }
 
   const handleToggleRadius = () => {
@@ -346,8 +356,16 @@ export default function PetaInteraktif({
     }
   }, [filterJenis, radiusCenter, isRadiusActive])
 
-  const toggleFilter = (jenis: 'kekeringan' | 'geolistrik' | 'droping') => {
-    setFilterJenis(prev => ({ ...prev, [jenis]: !prev[jenis] }))
+  const toggleFilter = (titik: 'kekeringan' | 'geolistrik' | 'droping') => {
+    setFilterJenis(prev => ({ ...prev, [titik]: !prev[titik] }))
+  }
+
+  const handleMarkerClickInternal = (laporan: any) => {
+    if (onMarkerClick) {
+      onMarkerClick(laporan)
+    } else {
+      router.push(`/dashboard/laporan/${laporan.id}`)
+    }
   }
 
   if (loading) {
@@ -421,7 +439,6 @@ export default function PetaInteraktif({
 
         {!hideLayerPanel && (
           <>
-            {/* Layer desa berada di bawah batas kecamatan. */}
             <Pane name="desa-pane" style={{ zIndex: 400 }}>
               {showDesa && geoDesa && (
                 <GeoJSON 
@@ -436,7 +453,7 @@ export default function PetaInteraktif({
             </Pane>
 
             <Pane name="kecamatan-pane" style={{ zIndex: 410 }}>
-              {showKecamatan && geoKecamatan && (
+              {showKecamatan && geoKecamatan && geoKecamatan.features && geoKecamatan.features.length > 0 && (
                 <GeoJSON 
                   data={geoKecamatan} 
                   style={(f) => f?.properties?.nama_kecamatan === selectedKec ? kecActiveStyle : kecBaseStyle} 
@@ -451,8 +468,6 @@ export default function PetaInteraktif({
               )}
             </Pane>
 
-            {/* Batas kabupaten digambar paling atas dari poligon wilayah.
-                Dua garis menghasilkan efek outline agar kontras di OSM maupun satelit. */}
             <Pane name="kabupaten-pane" style={{ zIndex: 420 }}>
               {showKabupaten && geoKabupatenOutline && (
                 <>
@@ -507,28 +522,9 @@ export default function PetaInteraktif({
                 key={laporan.id || index}
                 position={[lat, lng]}
                 icon={createCustomIcon(laporan.jenis_laporan, statusLaporan)} 
-                eventHandlers={{ click: () => { if (onMarkerClick) onMarkerClick(laporan); } }}
+                eventHandlers={{ click: () => handleMarkerClickInternal(laporan) }}
               >
-                {!isModeLapor && (
-                  <Popup>
-                    <div style={{ fontFamily: 'sans-serif', fontSize: '12px' }}>
-                      <b>{laporan.id}</b><br/>
-                      {laporan.nama_pelapor || laporan.namaPelapor || "Tanpa Nama"}<br/>
-                      
-                      {statusLaporan && (
-                        <div style={{ marginTop: 4, padding: '2px 6px', background: '#eee', borderRadius: 4, display: 'inline-block', fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase' }}>
-                          {statusLaporan}
-                        </div>
-                      )}
-                      
-                      <div style={{ marginTop: 6 }}>
-                        {isInsideRadius && <span style={{ color: '#16a34a', fontWeight: 600, display: 'block' }}>✓ Dalam radius 5km</span>}
-                        {!isInsideRadius && radiusCenter && <span style={{ color: '#9ca3af', display: 'block' }}>Di luar radius</span>}
-                        {!radiusCenter && <i style={{ display: 'block' }}>Klik untuk melihat detail</i>}
-                      </div>
-                    </div>
-                  </Popup>
-                )}
+                {/* Popup dihapus agar langsung pindah halaman */}
               </Marker>
             );
           })}
@@ -552,7 +548,6 @@ export default function PetaInteraktif({
         />
       </MapContainer>
 
-      {/* ✅ Info Panel Radius */}
       {isRadiusActive && (
         <div style={{ position: 'absolute', top: 100, left: 20, zIndex: 1000, background: 'white', borderRadius: 10, padding: '14px 18px', boxShadow: '0 4px 15px rgba(0,0,0,0.15)', fontSize: 13, minWidth: 200, borderLeft: '4px solid #16a34a' }}>
           <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -575,7 +570,7 @@ export default function PetaInteraktif({
                     const dist = getDistance(radiusCenter[0], radiusCenter[1], lat, lng)
                     return (
                       <div key={l.id || i} style={{ padding: '6px 8px', borderBottom: '1px solid #f0f0f0', fontSize: 11, cursor: 'pointer' }}>
-                        <div style={{ fontWeight: 600, color: '#333' }}>{l.jenis_laporan || 'kekeringan'} - {(dist / 1000).toFixed(2)} km</div>
+                        <div style={{ fontWeight: 600, color: '#333' }}>{l.titik_laporan || 'kekeringan'} - {(dist / 1000).toFixed(2)} km</div>
                         <div style={{ color: '#888', fontSize: 10 }}>{l.nama_pelapor || l.namaPelapor || 'Tanpa Nama'}</div>
                       </div>
                     )
@@ -593,25 +588,23 @@ export default function PetaInteraktif({
         </div>
       )}
 
-      {/* ✅ Panel Layer dengan Filter Jenis Laporan */}
       {!hideLayerPanel && isPanelOpen && (
         <div style={{ position: 'absolute', top: 148, right: 20, zIndex: 1000, background: 'white', borderRadius: 10, padding: '16px', boxShadow: '0 4px 15px rgba(0,0,0,0.15)', fontSize: 13, width: 240, maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', animation: 'fadeIn 0.2s ease-in-out' }}>
-          {/* Peta Dasar */}
           <div style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}> Legenda Peta</div>
             <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><MapIcon size={16} /> Peta Dasar</div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'osm'} onChange={() => setMapType('osm')} />Jalan Raya (OSM)</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'satelit'} onChange={() => setMapType('satelit')} />Citra Satelit</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'osm'} onChange={() => setMapType('osm')} />OSM Jalan Raya</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'satelit'} onChange={() => setMapType('satelit')} />OSM Citra Satelit</label>
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
-          {/* Layer Wilayah */}
           <div style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, marginBottom: 8, color: '#000000', display: 'flex', alignItems: 'center', gap: 6 }}> Batas Administratif</div>
             <div style={{ fontWeight: 700, marginBottom: 8, color: '#000000', display: 'flex', alignItems: 'center', gap: 6 }}><Layers size={16} /> Layer Wilayah</div>
             
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, cursor: 'pointer', borderBottom: '1px dashed #eee', paddingBottom: 8 }}>
               <input type="checkbox" checked={showKabupaten} onChange={() => setShowKabupaten(!showKabupaten)} />
-              {/* Legenda garis kabupaten */}
               <span style={{ width: 20, height: 0, borderBottom: `3px solid ${isSatellite ? '#FF8A24' : '#292524'}`, display: 'inline-block', boxShadow: '0 1px 0 #fff' }}></span>
               <span style={{ fontWeight: 600 }}>Garis Batas Kabupaten</span>
             </label>
@@ -630,12 +623,10 @@ export default function PetaInteraktif({
 
           <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
-          {/* Filter Jenis Pelaporan */}
           <div style={{ marginBottom: 16 }}>
-            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><AlertTriangle size={16} /> Jenis Pelaporan</div>
-            <div style={{ fontSize: 11, color: '#888', marginBottom: 8 }}>Pilih jenis laporan yang ditampilkan</div>
+            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><AlertTriangle size={16} /> Titik Pelaporan</div>
+            <div style={{ fontSize: 11, color: '#888', marginBottom: 8 }}>Pilih jenis Titik yang ditampilkan</div>
 
-            {/* Kekeringan */}
             <div className={`filter-row ${filterJenis.kekeringan ? 'active' : ''}`} onClick={() => toggleFilter('kekeringan')}>
               <input type="checkbox" checked={filterJenis.kekeringan} onChange={() => toggleFilter('kekeringan')} onClick={(e) => e.stopPropagation()} style={{ cursor: 'pointer' }} />
               <div style={{ width: 24, height: 24, background: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white', borderRadius: 4, transform: 'rotate(45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', flexShrink: 0 }}>
@@ -647,7 +638,6 @@ export default function PetaInteraktif({
               </div>
             </div>
 
-            {/* Geolistrik */}
             <div className={`filter-row ${filterJenis.geolistrik ? 'active' : ''}`} onClick={() => toggleFilter('geolistrik')}>
               <input type="checkbox" checked={filterJenis.geolistrik} onChange={() => toggleFilter('geolistrik')} onClick={(e) => e.stopPropagation()} style={{ cursor: 'pointer' }} />
               <div style={{ width: 24, height: 24, background: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white', borderRadius: 4, transform: 'rotate(45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', flexShrink: 0 }}>
@@ -659,7 +649,6 @@ export default function PetaInteraktif({
               </div>
             </div>
 
-            {/* Dropping */}
             <div className={`filter-row ${filterJenis.droping ? 'active' : ''}`} onClick={() => toggleFilter('droping')}>
               <input type="checkbox" checked={filterJenis.droping} onChange={() => toggleFilter('droping')} onClick={(e) => e.stopPropagation()} style={{ cursor: 'pointer' }} />
               <div style={{ width: 24, height: 24, background: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white', borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', flexShrink: 0 }}>
@@ -678,7 +667,6 @@ export default function PetaInteraktif({
 
           <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
-          {/* Deteksi Radius */}
           <div>
             <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><Radar size={16} /> Deteksi Radius</div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
@@ -690,14 +678,12 @@ export default function PetaInteraktif({
         </div>
       )}
 
-      {/* Koordinat Mouse */}
       <div style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: 'white', padding: '8px 20px', borderRadius: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, fontSize: 12, color: '#555', display: 'flex', gap: 12 }}>
         <span>Lat: {mouseCoords.lat.toFixed(4)}°</span>
         <span>|</span>
         <span>Long: {mouseCoords.lng.toFixed(4)}°</span>
       </div>
 
-      {/* Banner mode radius */}
       {isRadiusActive && (
         <div style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: '#16a34a', color: 'white', padding: '8px 16px', borderRadius: 20, fontSize: 12, fontWeight: 600, boxShadow: '0 4px 12px rgba(22,163,74,0.4)' }}>
           🎯 Klik pada peta untuk memilih titik pusat radius 5km

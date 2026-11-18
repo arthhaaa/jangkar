@@ -10,7 +10,7 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "J-GIS | Jember Geographic Information System",
+  title: "JANGKAR | Jember Geographic Information System",
   description: "Jember Geographic Information System",
 };
 

@@ -22,29 +22,24 @@ export async function GET(req: Request) {
     if (searchParams.get('search')) params.search = searchParams.get('search')!
     if (searchParams.get('page')) params.page = searchParams.get('page')!
 
-    const res = await apiClient.get('/v1/users', {
+    // PERBAIKAN: Mengubah '/v1/users' menjadi '/admin/users'
+    // (Karena baseURL apiClient diasumsikan sudah memiliki '/api/v1')
+    const res = await apiClient.get('/admin/users', {
       params,
       headers: { Authorization: `Bearer ${token}` },
     })
 
     // ==== NORMALISASI RESPONSE ====
-    // Handle berbagai bentuk response dari Laravel:
-    // 1. Array langsung: [...]
-    // 2. { data: [...] }
-    // 3. { data: { data: [...], current_page, last_page, ... } } — Pagination Laravel
     const laravelData = res.data
 
     let users: any[] = []
     let meta: any = null
 
     if (Array.isArray(laravelData)) {
-      // Bentuk 1
       users = laravelData
     } else if (Array.isArray(laravelData?.data)) {
-      // Bentuk 2
       users = laravelData.data
     } else if (Array.isArray(laravelData?.data?.data)) {
-      // Bentuk 3 — Pagination Laravel
       users = laravelData.data.data
       meta = {
         current_page: laravelData.data.current_page,
@@ -60,6 +55,9 @@ export async function GET(req: Request) {
       meta,
     })
   } catch (error: any) {
+    // Tambahkan log ini agar kita bisa melihat error asli dari backend di terminal
+    console.log("Error GET /api/users:", error.response?.data || error.message)
+    
     const status = error.response?.status ?? 500
     return NextResponse.json(
       { success: false, message: error.response?.data?.message ?? 'Gagal ambil users' },
@@ -83,12 +81,15 @@ export async function POST(req: Request) {
 
     const body = await req.json()
 
-    const res = await apiClient.post('/v1/users', body, {
+    // PERBAIKAN: Mengubah '/v1/users' menjadi '/admin/users'
+    const res = await apiClient.post('/admin/users', body, {
       headers: { Authorization: `Bearer ${token}` },
     })
 
     return NextResponse.json(res.data, { status: 201 })
   } catch (error: any) {
+    console.log("Error POST /api/users:", error.response?.data || error.message)
+    
     const status = error.response?.status ?? 500
     return NextResponse.json(
       {

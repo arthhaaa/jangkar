@@ -17,7 +17,8 @@ export async function GET(
   }
 
   try {
-    const res = await apiClient.get(`/v1/users/${id}`, {
+    // PERBAIKAN: Menambahkan /admin pada path
+    const res = await apiClient.get(`/admin/users/${id}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
     return NextResponse.json(res.data)
@@ -45,7 +46,8 @@ export async function PUT(
 
   try {
     const body = await req.json()
-    const res = await apiClient.put(`/v1/users/${id}`, body, {
+    // PERBAIKAN: Menambahkan /admin pada path
+    const res = await apiClient.put(`/admin/users/${id}`, body, {
       headers: { Authorization: `Bearer ${token}` },
     })
     return NextResponse.json(res.data)
@@ -76,7 +78,8 @@ export async function DELETE(
   }
 
   try {
-    const res = await apiClient.delete(`/v1/users/${id}`, {
+    // PERBAIKAN: Menambahkan /admin pada path
+    const res = await apiClient.delete(`/admin/users/${id}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
     return NextResponse.json(res.data)

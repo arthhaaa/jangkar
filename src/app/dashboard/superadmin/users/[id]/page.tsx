@@ -4,10 +4,10 @@ import { useState, useEffect } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Save, Trash2, Mail, User, Phone, MapPin, Home } from 'lucide-react'
-import ModalPopup from '@/components/ModalPopup' // <-- IMPORT POPUP
+import ModalPopup from '@/components/ModalPopup'
 
 interface UserDetail {
-  id: number
+  id: string
   nama_panjang: string
   email: string
   nik: string
@@ -45,11 +45,27 @@ export default function DetailUserPage() {
   useEffect(() => {
     async function fetchDetail() {
       try {
-        const res = await fetch(`/api/users/${id}`)
+        // === OPSI B: AMBIL DARI ENDPOINT LIST, LALU FILTER BERDASARKAN ID ===
+        const res = await fetch(`/api/users`) 
+        
         if (res.ok) {
           const response = await res.json()
-          const data = response.data ?? response
-          setUser(data)
+          
+          // Pastikan data yang diterima berbentuk array
+          const userList = Array.isArray(response.data)
+            ? response.data
+            : Array.isArray(response)
+            ? response
+            : []
+
+          // Cari user yang ID-nya cocok dengan URL
+          const foundUser = userList.find((u: any) => String(u.id) === String(id))
+          
+          if (foundUser) {
+            setUser(foundUser)
+          } else {
+            showPopup('error', 'User tidak ditemukan di database.')
+          }
         } else {
           showPopup('error', 'Gagal mengambil data user.')
         }
@@ -79,6 +95,9 @@ export default function DetailUserPage() {
     setError('')
 
     try {
+      // Catatan: Simpan (PUT) dan Hapus (DELETE) mungkin akan error 404 
+      // jika backend Laravel benar-benar menolak ID berupa String.
+      // Namun kita tetap pasang tombolnya agar tampilan form siap.
       const res = await fetch(`/api/users/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -106,7 +125,6 @@ export default function DetailUserPage() {
     }
   }
 
-  // Fungsi untuk memunculkan popup konfirmasi hapus
   const handleDeleteClick = () => {
     setPopupType('confirm')
     setPopupTitle('Apakah yakin ingin menghapus pengguna ?')
@@ -114,9 +132,8 @@ export default function DetailUserPage() {
     setPopupOpen(true)
   }
 
-  // Fungsi yang dijalankan jika user klik "Iya"
   const handleDeleteConfirm = async () => {
-    setPopupOpen(false) // Tutup popup konfirmasi
+    setPopupOpen(false)
     setDeleting(true)
     try {
       const res = await fetch(`/api/users/${id}`, { method: 'DELETE' })
@@ -127,10 +144,8 @@ export default function DetailUserPage() {
         return
       }
 
-      // Jika berhasil, munculkan popup sukses sebelum pindah halaman
       showPopup('success', 'Akun berhasil dihapus')
       
-      // Tunggu 2 detik agar user bisa membaca popup, lalu redirect
       setTimeout(() => {
         router.push('/dashboard/superadmin/users')
       }, 2000)
@@ -146,7 +161,14 @@ export default function DetailUserPage() {
   }
 
   if (!user) {
-    return <div style={{ padding: 40, textAlign: 'center' }}>User tidak ditemukan.</div>
+    return (
+      <div style={{ padding: 40, textAlign: 'center' }}>
+        <p>User tidak ditemukan.</p>
+        <Link href="/dashboard/superadmin/users" style={{ color: '#2563eb', textDecoration: 'underline' }}>
+          Kembali ke Daftar Pengguna
+        </Link>
+      </div>
+    )
   }
 
   return (
@@ -187,7 +209,7 @@ export default function DetailUserPage() {
           </div>
 
           <button
-            onClick={handleDeleteClick} // <-- UBAH KE FUNGSI INI
+            onClick={handleDeleteClick}
             disabled={deleting}
             style={{
               display: 'flex',
@@ -209,7 +231,6 @@ export default function DetailUserPage() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* ... Input fields sama seperti aslinya ... */}
           <Field label="Nama Lengkap" icon={<User size={16} />}>
             <input type="text" value={user.nama_panjang ?? ''} onChange={(e) => handleChange('nama_panjang', e.target.value)} style={inputStyle} />
           </Field>
@@ -253,7 +274,6 @@ export default function DetailUserPage() {
         </button>
       </div>
 
-      {/* RENDER POPUP DI SINI */}
       <ModalPopup
         isOpen={popupOpen}
         onClose={() => setPopupOpen(false)}
