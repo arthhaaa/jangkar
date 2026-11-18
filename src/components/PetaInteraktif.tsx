@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { MapContainer, TileLayer, GeoJSON, Marker, useMap, ScaleControl, Popup, Pane, useMapEvents, Circle } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import * as turf from '@turf/turf'
+import * as turf from '@turf/turf' // <-- Kembali menggunakan turf
 import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets } from 'lucide-react'
 
 // ==========================================
@@ -101,7 +101,7 @@ function InitialMapFly({ geoData }: { geoData: any }) {
   const map = useMap();
 
   useEffect(() => {
-    if (geoData) {
+    if (geoData && geoData.features && geoData.features.length > 0) {
       try {
         const geoJsonLayer = L.geoJSON(geoData);
         const bounds = geoJsonLayer.getBounds();
@@ -193,7 +193,6 @@ export default function PetaInteraktif({
   const [showDesa, setShowDesa] = useState(false)
 
   const [mapType, setMapType] = useState<'osm' | 'satelit'>('osm')
-
   const [isPanelOpen, setIsPanelOpen] = useState(false)
   const [selectedKec, setSelectedKec] = useState<string | null>(null)
   const [mouseCoords, setMouseCoords] = useState({ lat: -8.1724, lng: 113.7008 })
@@ -202,11 +201,7 @@ export default function PetaInteraktif({
   const [radiusCenter, setRadiusCenter] = useState<[number, number] | null>(null)
   const [nearbyLaporan, setNearbyLaporan] = useState<any[]>([])
 
-  const [filterJenis, setFilterJenis] = useState({
-    kekeringan: true,
-    geolistrik: true,
-    droping: true,
-  })
+  const [filterJenis, setFilterJenis] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
   const hideLayerPanel = isModeLapor;
   const RADIUS_METERS = 5000
@@ -243,29 +238,29 @@ export default function PetaInteraktif({
     }
   }, [hideLayerPanel])
 
-  // ✅ LOGIKA FALLBACK: Gunakan geoDesa jika geoKecamatan kosong/error
+  // LOGIKA: Menggabungkan Desa jika Kecamatan error
   const geoKabupatenOutline = useMemo(() => {
-    let sourceData = geoKecamatan;
+    // 1. Prioritaskan Kecamatan. Jika ada, langsung merge.
+    if (geoKecamatan?.features?.length > 0) {
+      try {
+        const merged = turf.union(turf.featureCollection(geoKecamatan.features));
+        if (merged) return { type: 'FeatureCollection', features: [merged] };
+      } catch (error) {
+        console.error("Gagal merge kecamatan", error);
+      }
+    }
     
-    // Jika kecamatan kosong, gunakan desa
-    if (!sourceData?.features?.length && geoDesa?.features?.length) {
-      sourceData = geoDesa;
+    // 2. Jika kecamatan kosong/error, gunakan Desa dan merge menjadi satu garis luar
+    if (geoDesa?.features?.length > 0) {
+      try {
+        const merged = turf.union(turf.featureCollection(geoDesa.features));
+        if (merged) return { type: 'FeatureCollection', features: [merged] };
+      } catch (error) {
+        console.error("Gagal merge desa", error);
+      }
     }
 
-    if (!sourceData?.features?.length) return null;
-    
-    try {
-      const merged = turf.union(turf.featureCollection(sourceData.features));
-      if (!merged) return null;
-      
-      return {
-        type: 'FeatureCollection',
-        features: [merged] 
-      };
-    } catch (error) {
-      console.error("Gagal membuat outline kabupaten", error);
-      return null;
-    }
+    return null;
   }, [geoKecamatan, geoDesa]);
 
 
@@ -305,7 +300,7 @@ export default function PetaInteraktif({
   const centerLat = targetLocation ? targetLocation[0] : -8.1724
   const centerLng = targetLocation ? targetLocation[1] : 113.7008
 
-const normalizeJenis = (titik: string | undefined): 'kekeringan' | 'geolistrik' | 'droping' => {
+  const normalizeJenis = (titik: string | undefined): 'kekeringan' | 'geolistrik' | 'droping' => {
     if (!titik) return 'kekeringan'
     const t = titik.toLowerCase()
     if (t === 'droping' || t === 'droping_air' || t === 'dropping') return 'droping'
@@ -360,11 +355,13 @@ const normalizeJenis = (titik: string | undefined): 'kekeringan' | 'geolistrik' 
     setFilterJenis(prev => ({ ...prev, [titik]: !prev[titik] }))
   }
 
+  // ✅ PERUBAHAN DI SINI: Arahkan ke halaman publik /laporan/[id]
   const handleMarkerClickInternal = (laporan: any) => {
     if (onMarkerClick) {
       onMarkerClick(laporan)
     } else {
-      router.push(`/dashboard/laporan/${laporan.id}`)
+      // Guest akan diarahkan ke halaman publik
+      router.push(`/laporan/${laporan.id}`)
     }
   }
 
