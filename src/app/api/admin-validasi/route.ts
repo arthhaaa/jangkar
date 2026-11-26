@@ -10,6 +10,7 @@ export async function POST(req: Request) {
     const laporan_id = formData.get('laporan_id') as string;
     const jenis_feedback = formData.get('jenis_feedback') as string;
     const pesan_feedback = formData.get('pesan_feedback') as string;
+    const petugasIds = formData.getAll('petugas_ids[]').map(String).filter(Boolean);
     
     // ✅ Ambil file (jika ada)
     const surat_tugas = formData.get('surat_tugas') as File | null;
@@ -19,11 +20,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
     }
 
+    if (jenis_feedback === 'diterima' && ['kekeringan', 'droping'].includes(jenis_laporan) && (petugasIds.length < 2 || petugasIds.length > 5)) {
+      return NextResponse.json({ message: 'Pilih 2 sampai 5 petugas untuk laporan yang disetujui.' }, { status: 400 });
+    }
+
     // Tentukan endpoint backend Laravel
     let endpoint = '';
-    if (jenis_laporan === 'kekeringan') endpoint = `/v1/laporan-kekeringan/${laporan_id}/feedback`;
-    else if (jenis_laporan === 'droping') endpoint = `/v1/laporan-droping-air/${laporan_id}/feedback`;
-    else if (jenis_laporan === 'geolistrik') endpoint = `/v1/laporan-geolistrik/${laporan_id}/feedback`;
+    if (jenis_laporan === 'kekeringan') endpoint = `/laporan-kekeringan/${laporan_id}/feedback`;
+    else if (jenis_laporan === 'droping') endpoint = `/laporan-droping-air/${laporan_id}/feedback`;
+    else if (jenis_laporan === 'geolistrik') endpoint = `/laporan-geolistrik/${laporan_id}/feedback`;
+    else return NextResponse.json({ message: 'Jenis laporan tidak valid.' }, { status: 400 });
 
     // Siapkan FormData baru untuk dikirim ke Laravel
     const backendFormData = new FormData();
@@ -34,6 +40,7 @@ export async function POST(req: Request) {
     if (surat_tugas) {
       backendFormData.append('lampiran[0]', surat_tugas); 
     }
+    petugasIds.forEach((id) => backendFormData.append('petugas_ids[]', id));
 
     const response = await apiClient.post(endpoint, backendFormData, {
       headers: { 

@@ -1,0 +1,194 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, ClipboardList, Clock3, Droplets, Eye, FilePlus2, History, Loader2, MapPin, Zap } from "lucide-react";
+
+type Tab = "tugas" | "riwayat";
+
+const unwrapList = (value: any): any[] => {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.data)) return value.data;
+  if (Array.isArray(value?.data?.data)) return value.data.data;
+  return [];
+};
+
+const normalizeIds = (value: any): string[] => {
+  if (value == null) return [];
+  if (Array.isArray(value)) return value.flatMap(normalizeIds);
+  if (typeof value === "object") {
+    const id = value.id_user ?? value.user_id ?? value.id_petugas ?? value.id;
+    return id == null ? [] : [String(id)];
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+      try { return normalizeIds(JSON.parse(trimmed)); } catch { /* treat as a single id */ }
+    }
+    return trimmed.split(",").map((id) => id.trim()).filter(Boolean);
+  }
+  return [String(value)];
+};
+
+const getReportId = (survey: any) => String(survey.id_laporan ?? survey.laporan_id ?? survey.laporan?.id ?? "");
+const toLabel = (value: any): string => {
+  if (value == null) return "";
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (typeof value === "object") return String(value.nama_desa ?? value.nama_kecamatan ?? value.nama ?? value.label ?? value.name ?? "");
+  return "";
+};
+const getSurveyTypeLabel = (type: string) => type === "droping" || type === "droping_air" ? "Dropping Air" : type === "geolistrik" ? "Geolistrik" : "Kekeringan";
+const getTypeIcon = (type: string) => type === "droping" || type === "droping_air" ? Droplets : type === "geolistrik" ? Zap : AlertTriangle;
+const isApproved = (report: any) => ["sp02", "sp03", "diproses", "proses", "diterima", "disetujui", "approved", "selesai"].includes(String(report.status_efektif || report.status_pengaduan || report.status || "").toLowerCase());
+
+export default function PetugasSurveiPage() {
+  const [userId, setUserId] = useState("");
+  const [laporanList, setLaporanList] = useState<any[]>([]);
+  const [surveiList, setSurveiList] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<Tab>("tugas");
+  const [selectedHistory, setSelectedHistory] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadData = async () => {
+      try {
+        const [reportsResponse, historyResponse, userResponse] = await Promise.all([
+          fetch("/api/petugas-laporan", { cache: "no-store" }),
+          fetch("/api/petugas-laporan?cek_survei=true", { cache: "no-store" }),
+          fetch("/api/auth/me", { cache: "no-store" }),
+        ]);
+        if (!reportsResponse.ok) throw new Error("Gagal memuat daftar tugas laporan.");
+        const [reportData, historyData, userData] = await Promise.all([
+          reportsResponse.json(), historyResponse.ok ? historyResponse.json() : Promise.resolve([]), userResponse.ok ? userResponse.json() : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+        const currentUser = userData?.data?.user ?? userData?.data ?? userData?.user;
+        setUserId(currentUser?.id == null ? "" : String(currentUser.id));
+        setLaporanList([
+          ...unwrapList(reportData.kekeringan).map((item) => ({ ...item, jenis_laporan: "kekeringan" })),
+          ...unwrapList(reportData.droping).map((item) => ({ ...item, jenis_laporan: "droping" })),
+          ...unwrapList(reportData.geolistrik).map((item) => ({ ...item, jenis_laporan: "geolistrik" })),
+        ]);
+        setSurveiList(unwrapList(historyData));
+      } catch (error: any) {
+        if (!cancelled) setErrorMsg(error.message || "Gagal memuat data survei.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadData();
+    return () => { cancelled = true; };
+  }, []);
+
+  const historySaya = useMemo(() => {
+    if (!userId) return [];
+    return surveiList.filter((survey) => {
+      const ownerValues = [survey.id_petugas, survey.petugas_id, survey.id_user, survey.user_id, survey.created_by, survey.petugas, survey.user]
+        .flatMap(normalizeIds);
+      return ownerValues.includes(userId);
+    }).sort((a, b) => new Date(b.created_at || b.tanggal_survei || 0).getTime() - new Date(a.created_at || a.tanggal_survei || 0).getTime());
+  }, [surveiList, userId]);
+
+  const idSurveiSaya = useMemo(() => new Set(historySaya.map(getReportId).filter(Boolean)), [historySaya]);
+  const tugasSaya = useMemo(() => laporanList.filter((report) => {
+    if (!userId || !isApproved(report)) return false;
+    const assignedIds = [report.petugas_ids, report.assigned_petugas_ids, report.petugas_ditugaskan_ids, report.id_petugas, report.petugas]
+      .flatMap(normalizeIds);
+    return assignedIds.includes(userId) && !idSurveiSaya.has(String(report.id));
+  }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [laporanList, userId, idSurveiSaya]);
+
+  const fotoUrl = (url?: string) => {
+    if (!url || url.startsWith("http")) return url || "";
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://127.0.0.1:8000";
+    return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+  };
+
+  if (loading) return <div style={{ minHeight: "70vh", display: "grid", placeItems: "center" }}><Loader2 className="animate-spin text-blue-600" size={38} /></div>;
+
+  const displayedList = activeTab === "tugas" ? tugasSaya : historySaya;
+
+  return (
+    <main style={{ minHeight: "100vh", padding: "28px 24px 60px", background: "#f8fafc" }}>
+      <div style={{ maxWidth: 1180, margin: "0 auto" }}>
+        <div style={{ marginBottom: 22 }}>
+          <p style={{ margin: "0 0 6px", color: "#b91c1c", fontSize: 11, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase" }}>Area Petugas</p>
+          <h1 style={{ margin: 0, color: "#0f172a", fontSize: 27 }}>Survei Lapangan</h1>
+          <p style={{ margin: "7px 0 0", color: "#64748b", fontSize: 14 }}>Kelola titik laporan yang ditugaskan dan lihat riwayat survei Anda.</p>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, padding: 5, width: "fit-content", maxWidth: "100%", border: "1px solid #e2e8f0", borderRadius: 13, background: "white", marginBottom: 18 }}>
+          <button type="button" onClick={() => setActiveTab("tugas")} style={tabStyle(activeTab === "tugas")}><ClipboardList size={16} />Tugas perlu diisi<span style={countStyle(activeTab === "tugas")}>{tugasSaya.length}</span></button>
+          <button type="button" onClick={() => setActiveTab("riwayat")} style={tabStyle(activeTab === "riwayat")}><History size={16} />Riwayat saya<span style={countStyle(activeTab === "riwayat")}>{historySaya.length}</span></button>
+        </div>
+
+        {errorMsg && <div role="alert" style={{ marginBottom: 16, padding: 13, borderRadius: 10, background: "#fef2f2", color: "#b91c1c", fontSize: 13 }}>{errorMsg}</div>}
+
+        {displayedList.length === 0 ? (
+          <div style={{ padding: "48px 24px", border: "1px dashed #cbd5e1", borderRadius: 16, background: "white", textAlign: "center" }}>
+            <div style={{ display: "grid", placeItems: "center", width: 48, height: 48, margin: "0 auto 12px", borderRadius: 14, background: "#f1f5f9", color: "#64748b" }}>{activeTab === "tugas" ? <ClipboardList size={22} /> : <History size={22} />}</div>
+            <strong style={{ color: "#0f172a", fontSize: 15 }}>{activeTab === "tugas" ? "Belum ada tugas survei" : "Riwayat survei masih kosong"}</strong>
+            <p style={{ margin: "7px 0 0", color: "#64748b", fontSize: 13 }}>{activeTab === "tugas" ? "Titik laporan yang ditugaskan admin akan tampil di sini." : "Survei yang sudah Anda kirim akan tersimpan di sini."}</p>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))", gap: 14 }}>
+            {displayedList.map((item: any, index: number) => {
+              const isHistory = activeTab === "riwayat";
+              const reportId = isHistory ? getReportId(item) : String(item.id);
+              const kind = isHistory ? String(item.jenis_laporan || item.jenis_survei || item.laporan?.jenis_laporan || "kekeringan") : item.jenis_laporan;
+              const Icon = getTypeIcon(kind);
+              const reportVillage = toLabel(item.laporan?.desa || item.desa || item.nama_desa);
+              const reportDistrict = toLabel(item.kecamatan || item.nama_kecamatan);
+              const title = isHistory ? (item.laporan?.alamat_lokasi || item.alamat_lokasi || reportVillage || "Hasil survei") : (item.alamat_lokasi?.split(",")[0] || reportVillage || reportDistrict || "Titik laporan");
+              const subtitle = isHistory ? (item.laporan?.alamat_lokasi || item.alamat_lokasi || reportVillage || "Lokasi laporan") : (item.alamat_lokasi || [reportVillage, reportDistrict].filter(Boolean).join(", ") || "Lokasi belum memiliki alamat");
+              return <article key={`${kind}-${item.id || index}`} style={{ padding: 17, border: "1px solid #e2e8f0", borderRadius: 15, background: "white", boxShadow: "0 4px 12px #0f172a08" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
+                  <div style={{ display: "flex", gap: 10, minWidth: 0 }}>
+                    <div style={{ display: "grid", placeItems: "center", width: 38, height: 38, flexShrink: 0, borderRadius: 12, background: isHistory ? "#ecfdf5" : "#fff7ed", color: isHistory ? "#047857" : "#c2410c" }}><Icon size={19} /></div>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ display: "inline-block", marginBottom: 5, color: "#64748b", fontSize: 10, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase" }}>{getSurveyTypeLabel(kind)}</span>
+                      <h2 style={{ margin: 0, color: "#0f172a", fontSize: 15, lineHeight: 1.35 }}>{title}</h2>
+                    </div>
+                  </div>
+                  <span style={{ flexShrink: 0, padding: "5px 8px", borderRadius: 999, background: isHistory ? "#ecfdf5" : "#fff7ed", color: isHistory ? "#047857" : "#c2410c", fontSize: 10, fontWeight: 800 }}>{isHistory ? "SUDAH DIISI" : "PERLU DISURVEI"}</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 12, color: "#64748b", fontSize: 12, lineHeight: 1.5 }}><MapPin size={14} style={{ flexShrink: 0, marginTop: 1 }} />{subtitle}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 9, color: "#94a3b8", fontSize: 11 }}><Clock3 size={13} />{isHistory ? `Disurvei ${item.tanggal_survei || item.created_at || "-"}` : `Laporan ${item.tanggal_pelaporan || item.created_at || "-"}`}</div>
+                {isHistory ? (
+                  <button type="button" onClick={() => setSelectedHistory(item)} style={{ ...actionStyle, marginTop: 15, width: "100%", color: "#1d4ed8", background: "#eff6ff", border: "1px solid #dbeafe" }}><Eye size={16} />Lihat hasil survei</button>
+                ) : (
+                  <Link href={`/dashboard/petugas/survei/laporan?laporan_id=${encodeURIComponent(reportId)}&jenis_laporan=${encodeURIComponent(kind)}`} style={{ ...actionStyle, marginTop: 15, color: "white", background: "#0d9488", border: "1px solid #0d9488", textDecoration: "none" }}><FilePlus2 size={16} />Isi survei</Link>
+                )}
+              </article>;
+            })}
+          </div>
+        )}
+      </div>
+
+      {selectedHistory && <div onClick={() => setSelectedHistory(null)} style={{ position: "fixed", inset: 0, zIndex: 10000, display: "grid", placeItems: "center", padding: 18, background: "#0f172a80" }}>
+        <section role="dialog" aria-modal="true" aria-label="Detail hasil survei" onClick={(event) => event.stopPropagation()} style={{ width: "min(620px, 100%)", maxHeight: "85vh", overflowY: "auto", borderRadius: 16, background: "white", boxShadow: "0 24px 60px #0f172a50" }}>
+          <header style={{ position: "sticky", top: 0, zIndex: 1, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "17px 20px", borderBottom: "1px solid #e2e8f0", background: "white" }}>
+            <div><span style={{ color: "#64748b", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>{getSurveyTypeLabel(selectedHistory.jenis_laporan || selectedHistory.jenis_survei)}</span><h2 style={{ margin: "4px 0 0", color: "#0f172a", fontSize: 18 }}>Detail hasil survei</h2></div>
+            <button type="button" aria-label="Tutup detail" onClick={() => setSelectedHistory(null)} style={{ display: "grid", placeItems: "center", width: 34, height: 34, border: "1px solid #fecaca", borderRadius: 9, background: "#fee2e2", color: "#b91c1c", cursor: "pointer" }}><XIcon /></button>
+          </header>
+          <div style={{ padding: 20, display: "grid", gap: 14 }}>
+            <div><div style={labelStyle}>Tanggal survei</div><div style={valueStyle}>{selectedHistory.tanggal_survei || selectedHistory.created_at || "-"}</div></div>
+            <div><div style={labelStyle}>Kondisi</div><div style={valueStyle}>{selectedHistory.kondisi_kekeringan || selectedHistory.kondisi || "-"}</div></div>
+            <div><div style={labelStyle}>Hasil pemeriksaan</div><div style={{ ...valueStyle, whiteSpace: "pre-wrap" }}>{selectedHistory.hasil_survei || selectedHistory.hasil || "Tidak ada catatan."}</div></div>
+            <div><div style={labelStyle}>Rekomendasi</div><div style={{ ...valueStyle, whiteSpace: "pre-wrap" }}>{selectedHistory.rekomendasi || "Tidak ada rekomendasi."}</div></div>
+            {(selectedHistory.dokumentasi || selectedHistory.foto) && <img src={fotoUrl(selectedHistory.dokumentasi || selectedHistory.foto)} alt="Dokumentasi survei" style={{ width: "100%", maxHeight: 320, objectFit: "cover", borderRadius: 12 }} />}
+          </div>
+        </section>
+      </div>}
+    </main>
+  );
+}
+
+const tabStyle = (active: boolean): React.CSSProperties => ({ display: "flex", alignItems: "center", gap: 7, padding: "9px 12px", border: 0, borderRadius: 9, background: active ? "#b91c1c" : "transparent", color: active ? "white" : "#475569", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", cursor: "pointer" });
+const countStyle = (active: boolean): React.CSSProperties => ({ display: "grid", placeItems: "center", minWidth: 20, height: 20, padding: "0 5px", borderRadius: 999, background: active ? "#ffffff30" : "#f1f5f9", color: active ? "white" : "#475569", fontSize: 10 });
+const actionStyle: React.CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 7, width: "100%", minHeight: 40, padding: "9px 12px", borderRadius: 10, fontSize: 12, fontWeight: 750, cursor: "pointer", boxSizing: "border-box" };
+const labelStyle: React.CSSProperties = { marginBottom: 4, color: "#64748b", fontSize: 11, fontWeight: 700 };
+const valueStyle: React.CSSProperties = { color: "#1e293b", fontSize: 13, lineHeight: 1.55 };
+function XIcon() { return <span aria-hidden="true" style={{ fontSize: 21, lineHeight: 1 }}>×</span>; }

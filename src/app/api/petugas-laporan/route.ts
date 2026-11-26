@@ -14,36 +14,94 @@ export async function GET(req: Request) {
     const id = searchParams.get('id');
     const cekSurvei = searchParams.get('cek_survei');
 
-    // ✅ JIKA FRONTEND MINTA DAFTAR SURVEI (Untuk cek sudah disurvei atau belum)
+    // ✅ JIKA FRONTEND MINTA DAFTAR SURVEI
     if (cekSurvei === 'true') {
-      const response = await apiClient.get('/v1/survei-lapangan', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      return NextResponse.json(response.data);
+      try {
+        const response = await apiClient.get('/survei-lapangan', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        return NextResponse.json(response.data);
+      } catch (err: any) {
+        console.error("Gagal ambil survei:", err.response?.data || err.message);
+        return NextResponse.json({ data: [] }); // Kembalikan array kosong jika error
+      }
     }
 
-    // Jika ada ?id=... (untuk load koordinat di form survei)
+    // Jika ada ?id=...
     if (id) {
-      const response = await apiClient.get(`/v1/laporan-kekeringan/${id}`, {
+      const response = await apiClient.get(`/laporan-kekeringan/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return NextResponse.json(response.data);
     }
 
-    // Ambil semua laporan (untuk titik di peta)
-    const [kekeringan, droping, geolistrik] = await Promise.all([
-      apiClient.get('/v1/laporan-kekeringan', { headers: { Authorization: `Bearer ${token}` } }),
-      apiClient.get('/v1/laporan-droping-air', { headers: { Authorization: `Bearer ${token}` } }),
-      apiClient.get('/v1/laporan-geolistrik', { headers: { Authorization: `Bearer ${token}` } }),
+    // Endpoint peta mengembalikan laporan yang memiliki geometri sebagai GeoJSON.
+    const authHeaders = { Authorization: `Bearer ${token}` };
+    const [response, kekeringanResponse, droppingResponse, geolistrikResponse] = await Promise.all([
+      apiClient.get('/peta/laporan-daerah'),
+      apiClient.get('/laporan-kekeringan', { headers: authHeaders }).catch((error) => {
+        console.error('Gagal memuat detail penugasan kekeringan:', error.response?.data || error.message);
+        return null;
+      }),
+      apiClient.get('/laporan-droping-air', { headers: authHeaders }).catch((error) => {
+        console.error('Gagal memuat detail penugasan dropping:', error.response?.data || error.message);
+        return null;
+      }),
+      apiClient.get('/laporan-geolistrik', { headers: authHeaders }).catch((error) => {
+        console.error('Gagal memuat detail penugasan geolistrik:', error.response?.data || error.message);
+        return null;
+      }),
     ]);
+    const layers = response.data?.data?.layers || {};
+    const reportsById = (apiResponse: any) => {
+      const payload = apiResponse?.data?.data ?? apiResponse?.data;
+      const reports = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+      return new Map<string, any>(reports.map((item: any) => [String(item.id ?? item.id_laporan), item]));
+    };
+    const kekeringanById = reportsById(kekeringanResponse);
+    const droppingById = reportsById(droppingResponse);
+    const geolistrikById = reportsById(geolistrikResponse);
+
+    const parseFeatures = (collection: any, jenis: string) => {
+      if (!Array.isArray(collection?.features)) return [];
+      return collection.features.flatMap((feature: any) => {
+        const coordinates = feature?.geometry?.coordinates;
+        if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
+        return [{
+          ...(feature.properties || {}),
+          jenis_laporan: jenis,
+          koordinat: coordinates,
+        }];
+      });
+    };
+
+    const mergeAssignments = (features: any[], reports: Map<string, any>) => features.map((feature: any) => {
+      const report = reports.get(String(feature.id ?? feature.id_laporan));
+      return {
+        ...report,
+        ...feature,
+        petugas_ids: report?.petugas_ids ?? report?.assigned_petugas_ids ?? report?.petugas_ditugaskan_ids ?? report?.petugas ?? feature.petugas_ids,
+        assigned_petugas_ids: report?.assigned_petugas_ids ?? feature.assigned_petugas_ids,
+        petugas_ditugaskan_ids: report?.petugas_ditugaskan_ids ?? feature.petugas_ditugaskan_ids,
+        petugas: report?.petugas ?? feature.petugas,
+      };
+    });
+    const kekeringan = mergeAssignments(parseFeatures(layers.kekeringan, 'kekeringan'), kekeringanById);
+    const droping = mergeAssignments(parseFeatures(layers.droping_air, 'droping'), droppingById);
+    const geolistrik = mergeAssignments(parseFeatures(layers.titik_mata_air, 'geolistrik'), geolistrikById);
 
     return NextResponse.json({
-      kekeringan: kekeringan.data.data || kekeringan.data,
-      droping: droping.data.data || droping.data,
-      geolistrik: geolistrik.data.data || geolistrik.data,
+      kekeringan,
+      droping,
+      geolistrik,
     });
+
   } catch (error: any) {
-    return NextResponse.json({ message: 'Gagal mengambil data' }, { status: 500 });
+    console.error("=== ERROR FATAL ===", error.response?.data || error.message);
+    return NextResponse.json(
+      { message: error.response?.data?.message || error.message || 'Gagal mengambil data' },
+      { status: error.response?.status || 500 },
+    );
   }
 }
 
@@ -57,8 +115,7 @@ export async function POST(req: Request) {
 
     if (!token) return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
 
-    // Tembak endpoint POST survei lapangan sesuai Swagger Laravel
-    const laravelRes = await apiClient.post('/v1/survei-lapangan', formData, {
+    const laravelRes = await apiClient.post('/survei-lapangan', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
         'Authorization': `Bearer ${token}`

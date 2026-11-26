@@ -14,6 +14,7 @@ export default function FormHasilSurveiPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const laporan_id = searchParams.get("laporan_id");
+  const jenis_laporan = searchParams.get("jenis_laporan") || "kekeringan";
 
   const [form, setForm] = useState({
     tanggal_survei: new Date().toISOString().split('T')[0],
@@ -34,14 +35,14 @@ export default function FormHasilSurveiPage() {
   useEffect(() => {
     if (!laporan_id) {
       alert("ID Laporan tidak ditemukan! Silakan pilih dari halaman Peta.");
-      router.push("/dashboard/petugas/lapangan");
+      router.push("/dashboard/petugas/survei");
       return;
     }
 
     const fetchLaporan = async () => {
       try {
         // ✅ Memanggil jembatan API petugas (Method GET) dengan parameter ID
-        const res = await fetch(`/api/petugas-laporan?id=${laporan_id}`);
+        const res = await fetch(`/api/detail-laporan?id=${encodeURIComponent(laporan_id)}&jenis=${encodeURIComponent(jenis_laporan)}`);
         
         if (!res.ok) throw new Error("Gagal mengambil data laporan");
         
@@ -67,7 +68,7 @@ export default function FormHasilSurveiPage() {
     };
 
     fetchLaporan();
-  }, [laporan_id, router]);
+  }, [laporan_id, jenis_laporan, router]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -104,6 +105,7 @@ export default function FormHasilSurveiPage() {
       
       // ✅ Sesuaikan dengan field Swagger Laravel
       formData.append("id_laporan", laporan_id || "");
+      formData.append("jenis_laporan", jenis_laporan);
       formData.append("tanggal_survei", form.tanggal_survei);
       formData.append("kondisi_kekeringan", form.kondisi_kekeringan);
       formData.append("hasil_survei", form.hasil_survei);
@@ -130,7 +132,7 @@ export default function FormHasilSurveiPage() {
       }
 
       alert("Berita Acara berhasil disimpan!");
-      router.push("/dashboard/petugas/lapangan"); 
+      router.push("/dashboard/petugas/survei"); 
     } catch (error: any) {
       console.error(error);
       alert(error.message || "Terjadi kesalahan saat menyimpan data.");
@@ -148,7 +150,7 @@ export default function FormHasilSurveiPage() {
         <div style={{ padding: '20px 30px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px' }}>
           <div>
             <h1 style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>
-              Formulir Berita Acara & Hasil Uji Lapangan Kekeringan
+              Formulir Berita Acara & Hasil Survei Lapangan
             </h1>
             {laporan_id && (
               <p style={{ fontSize: '13px', color: '#64748b', marginTop: '5px' }}>
@@ -182,7 +184,7 @@ export default function FormHasilSurveiPage() {
               </div>
 
               <div style={{ marginBottom: '15px' }}>
-                <label className="form-label">Kondisi Kekeringan *</label>
+                <label className="form-label">Kondisi / Temuan Lapangan *</label>
                 <div style={{ display: 'flex', gap: '15px', fontSize: '14px', color: '#334155' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <input type="radio" name="kondisi_kekeringan" value="Kritis" checked={form.kondisi_kekeringan === 'Kritis'} onChange={handleChange} /> Kritis / Kering

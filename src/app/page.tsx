@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import KatalogDataPreview from "@/components/KatalogDataPreview";
 import {
   MapPin,
   Droplet,
@@ -319,52 +320,7 @@ export default function HomePage() {
             </div>
           </div>
         </section>
-
-        {/* KATALOG DATA (SLIDER / BISA DIGESER) */}
-        <section className="article-section">
-          <div className="article-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-            <h2>Katalog Data</h2>
-            <span style={{ fontSize: '14px', color: '#666' }}>Geser untuk melihat selengkapnya →</span>
-          </div>
-
-          {/* CONTAINER SLIDER */}
-          <div 
-            style={{ 
-              display: 'flex', 
-              gap: '24px', 
-              overflowX: 'auto', 
-              paddingBottom: '24px', 
-              scrollSnapType: 'x mandatory',
-              scrollbarWidth: 'thin'
-            }}
-          >
-            {katalogData.map((item) => (
-              <div 
-                key={item.id} 
-                className="article-card" 
-                style={{ 
-                  minWidth: '320px',
-                  maxWidth: '320px',
-                  scrollSnapAlign: 'start',
-                  flexShrink: 0 
-                }}
-              >
-                <div className={`article-image ${item.bgColor}`}>
-                  <span className="article-icon">{item.icon}</span>
-                </div>
-                <div className="article-content">
-                  <h3>{item.title}</h3>
-                  <p style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                    {item.desc}
-                  </p>
-                  <Link href={item.link} className={`article-link ${item.linkClass}`}>
-                    Baca Artikel <ArrowRightInline />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+      <KatalogDataPreview />
       </div>
 
       {/* FOOTER */}

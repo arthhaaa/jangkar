@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { 
   Calendar, AlertTriangle, ClipboardCheck, CheckCircle2, 
   MapPin, Eye, X
@@ -12,7 +14,30 @@ const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
   loading: () => <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Memuat Peta...</div>
 });
 
+const getSurveyType = (survey: any) => {
+  const value = [survey.jenis_survei, survey.jenis_laporan, survey.jenis, survey.tipe, survey.laporan?.jenis_laporan, survey.laporan?.jenis, survey.laporan?.jenis_pengajuan, survey.tujuan_droping, survey.id_laporan]
+    .filter(Boolean).join(" ").toLowerCase();
+  if (value.includes("geo")) return "geolistrik";
+  if (value.includes("drop") || value.includes("air")) return "droping";
+  return "kekeringan";
+};
+
+const surveiTypeLabel = (type?: string) => type === "droping" ? "Dropping Air" : type === "geolistrik" ? "Geolistrik" : "Kekeringan";
+
+const getArray = (json: any) => {
+  if (Array.isArray(json?.data?.data)) return json.data.data;
+  if (Array.isArray(json?.data)) return json.data;
+  if (Array.isArray(json)) return json;
+  return [];
+};
+
 export default function AdminRekapSurveyPage() {
+  return <Suspense fallback={<div style={{ padding: 50, textAlign: "center" }}>Memuat daftar survei...</div>}><AdminRekapSurveyContent /></Suspense>;
+}
+
+function AdminRekapSurveyContent() {
+  const searchParams = useSearchParams();
+  const activeFilter = ["kekeringan", "droping", "geolistrik"].includes(searchParams.get("jenis") || "") ? searchParams.get("jenis")! : "semua";
   const [surveiList, setSurveiList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSurvei, setSelectedSurvei] = useState<any | null>(null); // State untuk Modal
@@ -28,21 +53,18 @@ export default function AdminRekapSurveyPage() {
   useEffect(() => {
     const fetchSurvei = async () => {
       try {
-        const res = await fetch('/api/admin-survei-lapangan');
-        if (!res.ok) throw new Error("Gagal mengambil data");
-        
-        const json = await res.json();
-        
-        let arrayData = [];
-        if (json.data && Array.isArray(json.data.data)) {
-          arrayData = json.data.data;
-        } else if (json.data && Array.isArray(json.data)) {
-          arrayData = json.data;
-        } else if (Array.isArray(json)) {
-          arrayData = json;
-        }
-
-        setSurveiList(arrayData);
+        const [lapanganResponse, geolistrikResponse] = await Promise.all([
+          fetch('/api/admin-survei-lapangan', { cache: 'no-store' }),
+          fetch('/api/admin-survei-geolistrik', { cache: 'no-store' }).catch(() => null),
+        ]);
+        if (!lapanganResponse.ok) throw new Error("Gagal mengambil data survei lapangan.");
+        const lapanganJson = await lapanganResponse.json();
+        const lapanganSurveys = getArray(lapanganJson).map((survey: any) => ({ ...survey, jenis_survei: getSurveyType(survey) }));
+        let geolistrikSurveys: any[] = [];
+        if (geolistrikResponse?.ok) geolistrikSurveys = getArray(await geolistrikResponse.json()).map((survey: any) => ({ ...survey, jenis_survei: "geolistrik" }));
+        const combined = [...lapanganSurveys, ...geolistrikSurveys];
+        const unique = new Map(combined.map((survey: any) => [`${survey.jenis_survei}:${survey.id}`, survey]));
+        setSurveiList(Array.from(unique.values()));
       } catch (error) {
         console.error("Gagal fetch:", error);
       } finally {
@@ -51,6 +73,8 @@ export default function AdminRekapSurveyPage() {
     };
     fetchSurvei();
   }, []);
+
+  const filteredSurveiList = useMemo(() => activeFilter === "semua" ? surveiList : surveiList.filter((survey) => survey.jenis_survei === activeFilter), [activeFilter, surveiList]);
 
   const handleValidasi = (id: string, status: 'valid' | 'tidak_valid') => {
     alert(`Survei ID ${id} telah di-${status === 'valid' ? 'Validasi (Sah)' : 'Tolak (Tidak Valid)'}`);
@@ -64,12 +88,21 @@ export default function AdminRekapSurveyPage() {
     <div style={{ padding: '30px', backgroundColor: '#f8fafc', minHeight: '100vh' }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
         
-        <div style={{ marginBottom: '25px' }}>
+        <div style={{ marginBottom: '20px' }}>
           <h1 style={{ fontSize: '24px', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Hasil Survei Lapangan</h1>
-          <p style={{ color: '#64748b', marginTop: '5px' }}>Daftar hasil survei yang telah diinput oleh Petugas Lapangan.</p>
+          <p style={{ color: '#64748b', marginTop: '5px' }}>Pantau hasil survei kekeringan, dropping air, dan geolistrik dari petugas.</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
+            {[
+              { label: 'Semua', value: 'semua', href: '/dashboard/admin/rekap-survey/lapangan' },
+              { label: 'Kekeringan', value: 'kekeringan', href: '?jenis=kekeringan' },
+              { label: 'Dropping Air', value: 'droping', href: '?jenis=droping' },
+              { label: 'Geolistrik', value: 'geolistrik', href: '?jenis=geolistrik' },
+            ].map((filter) => <Link key={filter.value} href={filter.href} style={{ padding: '8px 13px', borderRadius: 999, background: activeFilter === filter.value ? '#b91c1c' : '#fff', color: activeFilter === filter.value ? '#fff' : '#475569', border: `1px solid ${activeFilter === filter.value ? '#b91c1c' : '#e2e8f0'}`, textDecoration: 'none', fontSize: 12, fontWeight: 700 }}>{filter.label}</Link>)}
+            <span style={{ alignSelf: 'center', marginLeft: 4, color: '#64748b', fontSize: 12 }}>{filteredSurveiList.length} hasil</span>
+          </div>
         </div>
 
-        {surveiList.length === 0 ? (
+        {filteredSurveiList.length === 0 ? (
           <div style={{ padding: '40px', backgroundColor: '#fff', borderRadius: '12px', textAlign: 'center', border: '1px dashed #cbd5e1' }}>
             Belum ada data survei lapangan yang masuk.
           </div>
@@ -80,21 +113,23 @@ export default function AdminRekapSurveyPage() {
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Tanggal Survei</th>
+                    <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Jenis</th>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Kondisi</th>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Ringkasan Hasil</th>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569', textAlign: 'center' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {surveiList.map((survei: any) => (
+                  {filteredSurveiList.map((survei: any) => (
                     <tr key={survei.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                       <td style={{ padding: '16px', fontSize: '14px', color: '#0f172a' }}>
                         <div style={{ fontWeight: 'bold' }}>{survei.tanggal_survei ? new Date(survei.tanggal_survei).toLocaleDateString('id-ID') : '-'}</div>
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>{survei.created_at ? new Date(survei.created_at).toLocaleTimeString('id-ID') + ' WIB' : ''}</div>
                       </td>
+                      <td style={{ padding: '16px', fontSize: '13px', color: '#334155', textTransform: 'capitalize' }}>{survei.jenis_survei === 'droping' ? 'Dropping Air' : survei.jenis_survei}</td>
                       <td style={{ padding: '16px' }}>
                         <span style={{ display: 'inline-block', backgroundColor: '#fca5a5', color: '#7f1d1d', fontSize: '11px', fontWeight: 'bold', padding: '4px 8px', borderRadius: '4px' }}>
-                          {survei.kondisi_kekeringan || 'Kritis'}
+                          {survei.kondisi_kekeringan || survei.kondisi || survei.status || '-'}
                         </span>
                       </td>
                       <td style={{ padding: '16px', fontSize: '13px', color: '#334155' }}>
@@ -120,26 +155,22 @@ export default function AdminRekapSurveyPage() {
       {/* ✅ MODAL POP-UP UNTUK DETAIL SURVEI */}
       {selectedSurvei && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div style={{ backgroundColor: '#fff', borderRadius: '12px', width: '100%', maxWidth: '900px', maxHeight: '90vh', overflowY: 'auto', position: 'relative', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', backgroundColor: '#fff', borderRadius: '12px', width: '100%', maxWidth: '900px', maxHeight: '90vh', overflow: 'hidden', position: 'relative', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
             
             {/* Tombol Close Modal */}
-            <button 
-              onClick={() => setSelectedSurvei(null)}
-              style={{ position: 'absolute', top: '16px', right: '16px', backgroundColor: '#f1f5f9', border: 'none', borderRadius: '50%', padding: '8px', cursor: 'pointer', zIndex: 10 }}
-            >
-              <X size={20} color="#64748b" />
-            </button>
-
             {/* Header Modal */}
-            <div style={{ padding: '24px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
-              <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>Detail Hasil Survei</h2>
-              <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-                ID Survei: {selectedSurvei.id}
-              </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, padding: '20px 24px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc', flexShrink: 0 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>Detail Hasil Survei</h2>
+                <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>ID Survei: {selectedSurvei.id}</p>
+              </div>
+              <button type="button" aria-label="Tutup detail survei" title="Tutup detail" onClick={() => setSelectedSurvei(null)} style={{ display: 'grid', placeItems: 'center', width: 38, height: 38, flexShrink: 0, backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 10, padding: 0, cursor: 'pointer' }}>
+                <X size={21} />
+              </button>
             </div>
 
             {/* Konten Modal (Grid 2 Kolom) */}
-            <div style={{ padding: '24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
               
               {/* KIRI */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -155,10 +186,10 @@ export default function AdminRekapSurveyPage() {
 
                 <div style={{ padding: '16px', border: '1px solid #e2e8f0', borderRadius: '8px', backgroundColor: '#fff7ed' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ea580c', fontSize: '13px', fontWeight: 600, marginBottom: '8px' }}>
-                    <AlertTriangle size={16} /> Kondisi Kekeringan
+                    <AlertTriangle size={16} /> Kondisi {surveiTypeLabel(selectedSurvei.jenis_survei)}
                   </div>
                   <span style={{ display: 'inline-block', backgroundColor: '#fca5a5', color: '#7f1d1d', fontSize: '12px', fontWeight: 'bold', padding: '4px 12px', borderRadius: '4px' }}>
-                    {selectedSurvei.kondisi_kekeringan || 'Kritis'}
+                    {selectedSurvei.kondisi_kekeringan || selectedSurvei.kondisi_droping || selectedSurvei.kondisi || selectedSurvei.status || '-'}
                   </span>
                 </div>
 
@@ -167,7 +198,7 @@ export default function AdminRekapSurveyPage() {
                     <ClipboardCheck size={16} /> Hasil Survei Lapangan
                   </div>
                   <p style={{ fontSize: '14px', color: '#334155', margin: 0, lineHeight: 1.6 }}>
-                    {selectedSurvei.hasil_survei || 'Tidak ada catatan.'}
+                    {selectedSurvei.hasil_survei || selectedSurvei.hasil || selectedSurvei.deskripsi || 'Tidak ada catatan.'}
                   </p>
                 </div>
 
@@ -230,7 +261,7 @@ export default function AdminRekapSurveyPage() {
             </div>
 
             {/* Footer Modal (Tombol Aksi) */}
-            <div style={{ padding: '20px 24px', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '12px', borderBottomLeftRadius: '12px', borderBottomRightRadius: '12px' }}>
+            <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '12px', flexShrink: 0 }}>
               <button onClick={() => setSelectedSurvei(null)} style={{ backgroundColor: '#e2e8f0', color: '#475569', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
                 Tutup
               </button>

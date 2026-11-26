@@ -11,8 +11,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Sesi login habis.' }, { status: 401 });
     }
 
-    // Ganti endpoint ke dropping air
-    const laravelRes = await apiClient.post('/v1/laporan-droping-air', formData, {
+    // apiClient sudah memakai baseURL /api/v1, jadi segmen v1 tidak diulang.
+    const laravelRes = await apiClient.post('/laporan-droping-air', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
         'Authorization': `Bearer ${token}` 

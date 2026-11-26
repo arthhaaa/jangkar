@@ -9,17 +9,22 @@ export async function GET(req: Request) {
       return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
     }
 
-    // Ambil ketiga data secara bersamaan
-    const [kekeringan, droping, geolistrik] = await Promise.all([
-      apiClient.get('/v1/laporan-kekeringan', { headers: { Authorization: `Bearer ${token}` } }),
-      apiClient.get('/v1/laporan-droping-air', { headers: { Authorization: `Bearer ${token}` } }),
-      apiClient.get('/v1/laporan-geolistrik', { headers: { Authorization: `Bearer ${token}` } }),
-    ]);
+    // Sumber geometri yang sama dengan halaman peta pada role lain.
+    const response = await apiClient.get('/peta/laporan-daerah');
+    const layers = response.data?.data?.layers || {};
+    const parseFeatures = (collection: any, jenis: string) => {
+      if (!Array.isArray(collection?.features)) return [];
+      return collection.features.flatMap((feature: any) => {
+        const coordinates = feature?.geometry?.coordinates;
+        if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
+        return [{ ...(feature.properties || {}), jenis_laporan: jenis, koordinat: coordinates }];
+      });
+    };
 
     return NextResponse.json({
-      kekeringan: kekeringan.data.data || kekeringan.data,
-      droping: droping.data.data || droping.data,
-      geolistrik: geolistrik.data.data || geolistrik.data,
+      kekeringan: parseFeatures(layers.kekeringan, 'kekeringan'),
+      droping: parseFeatures(layers.droping_air, 'droping'),
+      geolistrik: parseFeatures(layers.titik_mata_air, 'geolistrik'),
     });
   } catch (error: any) {
     console.error("Error fetching admin data:", error.response?.data || error.message);

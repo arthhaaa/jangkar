@@ -21,8 +21,9 @@ export default function PetaPage() {
     async function fetchLaporan() {
       try {
         // ✅ Endpoint PUBLIK (200 tanpa token) — sudah diverifikasi via curl
-        const res = await fetch('/api/v1/peta/laporan-daerah', {
+        const res = await fetch('/api/peta/laporan-daerah', {
           headers: { Accept: 'application/json' },
+          cache: 'no-store',
         })
 
         if (!res.ok) {
@@ -35,43 +36,7 @@ export default function PetaPage() {
         }
 
         const json = await res.json()
-        console.log('🔍 [DEBUG] Response:', json)
-
-        // ✅ Response: { success, data: { layers: { kekeringan: {features}, droping_air: {features}, titik_mata_air: {features} } } }
-        const layers = json?.data?.layers || {}
-
-        // Helper: konversi satu GeoJSON FeatureCollection → array laporan
-        const parseFeatures = (fc: any, jenis: string) => {
-          if (!fc || !Array.isArray(fc.features)) return []
-          return fc.features.map((f: any) => {
-            // GeoJSON coordinates = [lng, lat]
-            const coords = f?.geometry?.coordinates
-            const isValid =
-              Array.isArray(coords) &&
-              coords.length >= 2 &&
-              !isNaN(coords[0]) &&
-              !isNaN(coords[1])
-
-            return {
-              ...(f.properties || {}),      // id, nama_pelapor, deskripsi, dll.
-              jenis_laporan: jenis,
-              koordinat: isValid ? coords : null,
-            }
-          })
-        }
-
-        const allRaw = [
-          ...parseFeatures(layers.kekeringan, 'kekeringan'),
-          ...parseFeatures(layers.droping_air, 'droping'),
-          ...parseFeatures(layers.titik_mata_air, 'geolistrik'),
-        ]
-
-        const validList = allRaw.filter((i) => i.koordinat !== null)
-
-        console.log('✅ [DEBUG] Total valid:', validList.length)
-        console.log('✅ [DEBUG] Sample:', validList[0])
-
-        setLaporanList(validList)
+        setLaporanList(Array.isArray(json?.laporan) ? json.laporan : [])
       } catch (error) {
         console.error('Gagal fetch laporan:', error)
         setLaporanList([])

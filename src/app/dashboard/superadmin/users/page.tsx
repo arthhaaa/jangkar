@@ -36,14 +36,14 @@ export default function ManajemenPenggunaPage() {
         // Debug: lihat struktur response di Console Browser
         console.log('RESPONSE /api/users:', response)
 
-        // Defensive: pastikan yang disimpan selalu array
+        // Superadmin hanya mengelola akun admin dan petugas lapangan.
         const userList = Array.isArray(response.data)
           ? response.data
           : Array.isArray(response)
           ? response
           : []
 
-        setUsers(userList)
+        setUsers(userList.filter((user: User) => user.id_role === 'adm' || user.id_role === 'ptg'))
       } else {
         setUsers([])
       }
@@ -59,7 +59,7 @@ export default function ManajemenPenggunaPage() {
     fetchUsers()
   }, [])
 
-  // Defensive: pastikan users selalu array sebelum di-filter
+  // Batasi daftar dan CRUD hanya ke admin serta petugas lapangan.
   const safeUsers = Array.isArray(users) ? users : []
 
   const filteredUsers = safeUsers.filter((user) => {
@@ -146,7 +146,7 @@ export default function ManajemenPenggunaPage() {
           }}
         >
           <option value="semua">Semua Role</option>
-          <option value="admin">Admin Sistem</option>
+          <option value="admin">Admin</option>
           <option value="petugas">Petugas Lapangan</option>
         </select>
 

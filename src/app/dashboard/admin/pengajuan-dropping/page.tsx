@@ -1,0 +1,282 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { CheckCircle2, Loader2, MapPin, UploadCloud, Users, X } from "lucide-react";
+
+const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { ssr: false });
+
+type Petugas = {
+  id: string | number;
+  nama_panjang?: string;
+  nama?: string;
+  email?: string;
+  role?: string;
+  id_role?: string;
+  is_active?: boolean;
+};
+
+const statusLaporan = (laporan: any) => String(
+  laporan?.status_efektif || laporan?.status_pengaduan || laporan?.status || "menunggu",
+).toLowerCase();
+
+const laporanMasihMenunggu = (laporan: any) => ![
+  "sp03", "diterima", "disetujui", "selesai", "approved", "sp04", "ditolak", "rejected",
+].includes(statusLaporan(laporan));
+
+const formatStatus = (laporan: any) => {
+  const status = statusLaporan(laporan);
+  if (["sp03", "diterima", "disetujui", "selesai", "approved"].includes(status)) return "Disetujui";
+  if (["sp04", "ditolak", "rejected"].includes(status)) return "Ditolak";
+  if (["sp02", "diproses", "proses"].includes(status)) return "Diproses";
+  return "Menunggu validasi";
+};
+
+function asPoint(raw: any): [number, number] | null {
+  let value = raw;
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { return null; }
+  }
+  if (value?.coordinates) value = value.coordinates;
+  if (!Array.isArray(value) || value.length < 2) return null;
+  const first = Number(value[0]);
+  const second = Number(value[1]);
+  return Number.isFinite(first) && Number.isFinite(second) ? [first, second] : null;
+}
+
+export default function AdminPengajuanDroppingPage() {
+  const [laporanList, setLaporanList] = useState<any[]>([]);
+  const [petugasList, setPetugasList] = useState<Petugas[]>([]);
+  const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null);
+  const [selectedPetugas, setSelectedPetugas] = useState<string[]>([]);
+  const [pesanFeedback, setPesanFeedback] = useState("");
+  const [fileSurat, setFileSurat] = useState<File | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const [reportsResponse, mapResponse, staffResponse] = await Promise.all([
+        fetch("/api/admin-dropping", { cache: "no-store" }),
+        fetch("/api/admin-laporan", { cache: "no-store" }),
+        fetch("/api/users?role=ptg", { cache: "no-store" }),
+      ]);
+      const [reportsJson, mapJson, staffJson] = await Promise.all([
+        reportsResponse.json(), mapResponse.json(), staffResponse.json(),
+      ]);
+      if (!reportsResponse.ok) throw new Error(reportsJson?.message || "Gagal memuat pengajuan dropping.");
+      if (!staffResponse.ok) throw new Error(staffJson?.message || "Gagal memuat daftar petugas.");
+
+      const rawReports = Array.isArray(reportsJson?.pengajuan) ? reportsJson.pengajuan : [];
+      const mapReports = Array.isArray(mapJson?.droping) ? mapJson.droping : [];
+      const mapById = new Map<string, any>(mapReports.map((report: any) => [String(report.id), report]));
+      const normalized = rawReports.map((report: any) => {
+        const mapReport = mapById.get(String(report.id));
+        const point = asPoint(report.koordinat || report.lokasi_parsed || report.lokasi)
+          || asPoint(mapReport?.koordinat);
+        return {
+          ...mapReport,
+          ...report,
+          jenis_laporan: "droping",
+          koordinat: point,
+        };
+      });
+      setLaporanList(normalized.filter((report: any) => report.koordinat));
+
+      const users = Array.isArray(staffJson?.data) ? staffJson.data : [];
+      setPetugasList(users.filter((user: Petugas) =>
+        (user.id_role === "ptg" || user.role === "petugas") && user.is_active !== false,
+      ));
+    } catch (error: any) {
+      setErrorMsg(error.message || "Gagal memuat data pengajuan.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void fetchData(); }, [fetchData]);
+
+  const pendingCount = useMemo(() => laporanList.filter(laporanMasihMenunggu).length, [laporanList]);
+  const getFotoUrl = (url: string) => {
+    if (!url || url.startsWith("http")) return url || "";
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://127.0.0.1:8000";
+    return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+  };
+
+  const togglePetugas = (id: string) => {
+    setSelectedPetugas((current) => {
+      if (current.includes(id)) return current.filter((selectedId) => selectedId !== id);
+      if (current.length >= 5) {
+        setErrorMsg("Maksimal 5 petugas untuk satu penugasan.");
+        return current;
+      }
+      setErrorMsg(null);
+      return [...current, id];
+    });
+  };
+
+  const handleValidasi = async (decision: "diterima" | "ditolak") => {
+    if (!selectedLaporan) return;
+    if (decision === "diterima" && !fileSurat) return setErrorMsg("Unggah surat tugas sebelum menyetujui pengajuan.");
+    if (decision === "diterima" && (selectedPetugas.length < 2 || selectedPetugas.length > 5)) {
+      return setErrorMsg("Pilih 2 sampai 5 petugas untuk surat tugas.");
+    }
+    if (decision === "ditolak" && !pesanFeedback.trim()) return setErrorMsg("Tuliskan alasan penolakan.");
+
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const formData = new FormData();
+      formData.append("jenis_laporan", "droping");
+      formData.append("laporan_id", String(selectedLaporan.id));
+      formData.append("jenis_feedback", decision);
+      formData.append("pesan_feedback", pesanFeedback.trim() || "Pengajuan disetujui dan petugas ditugaskan.");
+      if (fileSurat) formData.append("surat_tugas", fileSurat);
+      if (decision === "diterima") selectedPetugas.forEach((id) => formData.append("petugas_ids[]", id));
+
+      const response = await fetch("/api/admin-validasi", { method: "POST", body: formData });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.message || "Gagal menyimpan validasi dan penugasan.");
+
+      setSuccessMsg(decision === "diterima" ? "Pengajuan disetujui dan surat tugas dikirim." : "Pengajuan ditolak.");
+      setSelectedLaporan(null);
+      setSelectedPetugas([]);
+      setPesanFeedback("");
+      setFileSurat(null);
+      await fetchData();
+    } catch (error: any) {
+      setErrorMsg(error.message || "Terjadi kesalahan saat memvalidasi pengajuan.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const openLaporan = (laporan: any) => {
+    setSelectedLaporan(laporan);
+    setSelectedPetugas([]);
+    setPesanFeedback("");
+    setFileSurat(null);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+  };
+
+  if (loading) return <div style={{ minHeight: "70vh", display: "grid", placeItems: "center" }}><Loader2 className="animate-spin" size={36} color="#0d9488" /></div>;
+
+  return (
+    <div style={{ position: "relative", width: "100%", height: "calc(100vh - 80px)", minHeight: 620, overflow: "hidden", background: "#f1f5f9" }}>
+      <PetaInteraktif role="admin" laporanList={laporanList} onMarkerClick={openLaporan} isModeLapor={false} />
+
+      <div style={{ position: "absolute", zIndex: 900, top: 16, left: 16, background: "white", borderRadius: 12, padding: "12px 16px", boxShadow: "0 4px 16px #0002" }}>
+        <strong style={{ color: "#0f172a" }}>Pengajuan Dropping Air</strong>
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 3 }}>{pendingCount} menunggu validasi · {laporanList.length} total pengajuan</div>
+      </div>
+
+      {selectedLaporan && (
+        <aside style={{ position: "absolute", zIndex: 1000, top: 96, right: 16, bottom: 16, width: "min(460px, calc(100vw - 32px))", overflowY: "auto", background: "white", borderRadius: 16, boxShadow: "0 12px 35px #0003", padding: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 18 }}>
+            <div>
+              <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Validasi Pengajuan</h2>
+              <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>#{selectedLaporan.id}</p>
+            </div>
+            <button type="button" aria-label="Tutup detail laporan" title="Tutup detail" onClick={() => setSelectedLaporan(null)} style={{ display: "grid", placeItems: "center", width: 34, height: 34, flexShrink: 0, border: "1px solid #fecaca", borderRadius: 9, background: "#fee2e2", color: "#b91c1c", cursor: "pointer" }}><X size={19} /></button>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
+            <Info label="Status" value={formatStatus(selectedLaporan)} />
+            <Info label="Wilayah" value={[selectedLaporan.desa, selectedLaporan.kecamatan].filter(Boolean).join(", ") || "-"} />
+            <Info label="Pelapor" value={selectedLaporan.nama_pelapor || selectedLaporan.nama || "-"} />
+            <Info label="Kontak" value={selectedLaporan.kontak_pelapor || "-"} />
+            <Info label="Sektor" value={selectedLaporan.sektor || selectedLaporan.tujuan_droping || "-"} />
+            <Info label="Volume" value={selectedLaporan.volume_air ? `${selectedLaporan.volume_air} liter` : "-"} />
+          </div>
+
+          <section style={sectionStyle}>
+            <div style={labelStyle}>Alamat lokasi</div>
+            <div style={valueStyle}>{selectedLaporan.alamat_lokasi || "Alamat tidak tersedia"}</div>
+          </section>
+          <section style={sectionStyle}>
+            <div style={labelStyle}>Deskripsi kebutuhan</div>
+            <div style={{ ...valueStyle, whiteSpace: "pre-wrap" }}>{selectedLaporan.deskripsi || "Tidak ada deskripsi."}</div>
+          </section>
+
+          {Array.isArray(selectedLaporan.fotos) && selectedLaporan.fotos.length > 0 && (
+            <section style={sectionStyle}>
+              <div style={labelStyle}>Dokumentasi</div>
+              <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
+                {selectedLaporan.fotos.map((foto: any, index: number) => <img key={foto.id || index} src={getFotoUrl(foto.url_foto || foto.url)} alt="Dokumentasi pengajuan" style={{ width: 112, height: 88, objectFit: "cover", borderRadius: 8 }} />)}
+              </div>
+            </section>
+          )}
+
+          {laporanMasihMenunggu(selectedLaporan) ? (
+            <>
+              <section style={sectionStyle}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <div style={{ color: "#0f172a", fontWeight: 700, display: "flex", gap: 7, alignItems: "center" }}><Users size={17} /> Petugas ditugaskan</div>
+                  <span style={{ fontSize: 12, color: selectedPetugas.length >= 2 ? "#047857" : "#b45309" }}>{selectedPetugas.length}/5 dipilih · minimal 2</span>
+                </div>
+                <div style={{ display: "grid", gap: 7, maxHeight: 190, overflowY: "auto" }}>
+                  {petugasList.length ? petugasList.map((petugas) => {
+                    const id = String(petugas.id);
+                    const checked = selectedPetugas.includes(id);
+                    return (
+                      <label key={id} style={{ display: "flex", gap: 9, alignItems: "center", padding: "9px 10px", border: `1px solid ${checked ? "#0d9488" : "#e2e8f0"}`, background: checked ? "#f0fdfa" : "white", borderRadius: 8, cursor: "pointer" }}>
+                        <input type="checkbox" checked={checked} onChange={() => togglePetugas(id)} disabled={!checked && selectedPetugas.length >= 5} />
+                        <span style={{ fontSize: 13, color: "#1e293b" }}>{petugas.nama_panjang || petugas.nama || petugas.email || `Petugas ${id}`}</span>
+                      </label>
+                    );
+                  }) : <p style={{ color: "#b91c1c", fontSize: 13, margin: 0 }}>Daftar petugas aktif belum tersedia.</p>}
+                </div>
+              </section>
+
+              <section style={sectionStyle}>
+                <label htmlFor="pesan-validasi-dropping" style={{ ...labelStyle, display: "block", marginBottom: 6 }}>Catatan untuk petugas / alasan penolakan</label>
+                <textarea id="pesan-validasi-dropping" value={pesanFeedback} onChange={(event) => setPesanFeedback(event.target.value)} rows={3} placeholder="Tulis instruksi lapangan atau alasan penolakan" style={{ ...inputStyle, resize: "vertical" }} />
+              </section>
+
+              <section style={sectionStyle}>
+                <div style={{ ...labelStyle, marginBottom: 6 }}>Surat tugas <span style={{ color: "#dc2626" }}>*</span></div>
+                <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={(event) => setFileSurat(event.target.files?.[0] || null)} style={{ display: "none" }} />
+                <button type="button" onClick={() => fileInputRef.current?.click()} style={{ width: "100%", display: "flex", gap: 8, alignItems: "center", justifyContent: "center", padding: 12, border: "1px dashed #94a3b8", borderRadius: 9, background: fileSurat ? "#f0fdfa" : "#f8fafc", color: "#334155", cursor: "pointer" }}>
+                  <UploadCloud size={17} />{fileSurat?.name || "Pilih file surat tugas"}
+                </button>
+              </section>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <button type="button" disabled={isSubmitting} onClick={() => void handleValidasi("ditolak")} style={{ ...actionButton, background: "#b91c1c" }}>Tolak</button>
+                <button type="button" disabled={isSubmitting} onClick={() => void handleValidasi("diterima")} style={{ ...actionButton, background: "#0d9488" }}>
+                  {isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />} Setujui & Tugaskan
+                </button>
+              </div>
+            </>
+          ) : (
+            <section style={{ ...sectionStyle, background: statusLaporan(selectedLaporan).includes("tolak") ? "#fef2f2" : "#f0fdfa", borderRadius: 10, padding: 12 }}>
+              <strong style={{ color: "#0f172a" }}>{formatStatus(selectedLaporan)}</strong>
+              {selectedLaporan.feedback?.pesan_feedback && <p style={{ color: "#475569", fontSize: 13, marginBottom: 0 }}>{selectedLaporan.feedback.pesan_feedback}</p>}
+              {Array.isArray(selectedLaporan.petugas) && <p style={{ color: "#475569", fontSize: 13, marginBottom: 0 }}>Petugas: {selectedLaporan.petugas.map((person: any) => person.nama_panjang || person.nama).join(", ")}</p>}
+            </section>
+          )}
+
+          {(errorMsg || successMsg) && <p role="status" style={{ color: errorMsg ? "#b91c1c" : "#047857", fontSize: 13, margin: "12px 0 0" }}>{errorMsg || successMsg}</p>}
+        </aside>
+      )}
+      {!selectedLaporan && (errorMsg || successMsg) && <div role="status" style={{ position: "absolute", zIndex: 1000, right: 16, bottom: 16, maxWidth: 420, padding: 12, borderRadius: 10, background: "white", color: errorMsg ? "#b91c1c" : "#047857", boxShadow: "0 4px 16px #0002" }}>{errorMsg || successMsg}</div>}
+    </div>
+  );
+}
+
+const sectionStyle: React.CSSProperties = { marginBottom: 14, paddingBottom: 13, borderBottom: "1px solid #e2e8f0" };
+const labelStyle: React.CSSProperties = { fontSize: 11, color: "#64748b", marginBottom: 3 };
+const valueStyle: React.CSSProperties = { color: "#1e293b", fontSize: 14, lineHeight: 1.55 };
+const inputStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, background: "#f8fafc", fontSize: 13 };
+const actionButton: React.CSSProperties = { display: "flex", justifyContent: "center", alignItems: "center", gap: 7, color: "white", padding: 11, border: 0, borderRadius: 8, fontWeight: 700, cursor: "pointer" };
+
+function Info({ label, value }: { label: string; value: string }) {
+  return <div style={{ padding: "9px 10px", background: "#f8fafc", borderRadius: 8 }}><div style={labelStyle}>{label}</div><div style={{ ...valueStyle, fontWeight: 600 }}>{value}</div></div>;
+}

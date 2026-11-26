@@ -1,8 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
-import dynamic from "next/dynamic";
+import { useState } from "react";
 import ModalPopup from '@/components/ModalPopup'
 import {
   Mail,
@@ -14,18 +12,12 @@ import {
   Home,
   Phone,
   Users,
-  MapPin,
   ClipboardList,
   ShieldCheck,
   ChevronDown,
   CheckCircle2,
   XCircle,
 } from "lucide-react";
-
-const LocationMap = dynamic(() => import("@/components/LocationMap"), {
-  ssr: false,
-  loading: () => <div className="map-loading">Memuat peta...</div>,
-});
 
 // === Opsi role yang bisa dipilih superadmin ===
 const ROLE_OPTIONS = [
@@ -42,12 +34,9 @@ export default function RegisterBySuperadminPage() {
     nik: "",
     alamat: "",
     noHp: "",
-    lokasi: "",
     role: "admin",
   });
 
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [loadingLocation, setLoadingLocation] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -59,15 +48,6 @@ export default function RegisterBySuperadminPage() {
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifType, setNotifType] = useState<'success' | 'error'>('success')
   const [notifMsg, setNotifMsg] = useState('')
-
-  // === Efek untuk mereset lokasi jika role diubah ke Admin ===
-  useEffect(() => {
-    if (form.role === "admin") {
-      setForm((prev) => ({ ...prev, lokasi: "" }));
-      setCoords(null);
-      setErrors((prev) => ({ ...prev, lokasi: "" }));
-    }
-  }, [form.role]);
 
   // === Update field ===
   const handleChange = (field: string, value: string) => {
@@ -106,43 +86,6 @@ export default function RegisterBySuperadminPage() {
 
   const passwordStrength = getPasswordStrength(form.password);
 
-  // === Ambil lokasi GPS ===
-  const handleGetLocation = () => {
-    if (!navigator.geolocation) {
-      setNotifMsg("Browser Anda tidak mendukung geolokasi.")
-      setNotifType("error")
-      setNotifOpen(true)
-      return;
-    }
-
-    setLoadingLocation(true);
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const lat = position.coords.latitude;
-        const lng = position.coords.longitude;
-        const lokasi = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
-
-        setForm({ ...form, lokasi });
-        setCoords({ lat, lng });
-        setErrors({ ...errors, lokasi: "" });
-        setLoadingLocation(false);
-      },
-      (error) => {
-        setLoadingLocation(false);
-        
-        if (error.code === error.PERMISSION_DENIED) {
-          setNotifMsg("Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda.")
-        } else {
-          setNotifMsg("Gagal mengambil lokasi. Coba lagi.")
-        }
-        setNotifType("error")
-        setNotifOpen(true)
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  };
-
   // === Validasi form ===
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -172,11 +115,6 @@ export default function RegisterBySuperadminPage() {
 
     if (!form.noHp) newErrors.noHp = "No. HP wajib diisi.";
     else if (!/^\d{10,13}$/.test(form.noHp)) newErrors.noHp = "No. HP harus 10-13 digit angka.";
-
-    // Validasi Lokasi HANYA JIKA role adalah Petugas Lapangan
-    if (form.role === "petugas_lapangan" && !form.lokasi) {
-      newErrors.lokasi = "Lokasi wajib diambil untuk Petugas Lapangan.";
-    }
 
     if (!form.role) newErrors.role = "Role wajib dipilih.";
 
@@ -210,10 +148,6 @@ export default function RegisterBySuperadminPage() {
         alamat: form.alamat,
         no_hp: form.noHp,
         id_role: idRole,
-        // Kirim lokasi hanya jika role bukan admin
-        lokasi: form.role !== "admin" && coords
-          ? { type: "Point", coordinates: [coords.lng, coords.lat] }
-          : null,
       };
 
       const res = await fetch("/api/users", {
@@ -250,10 +184,8 @@ export default function RegisterBySuperadminPage() {
         nik: "",
         alamat: "",
         noHp: "",
-        lokasi: "",
         role: "admin",
       });
-      setCoords(null);
 
     } catch (err) {
       console.error("Submit error:", err);
@@ -457,42 +389,6 @@ export default function RegisterBySuperadminPage() {
               {errors.noHp && <span className="field-error">{errors.noHp}</span>}
             </div>
 
-            {/* Lokasi GPS & Peta (Hanya Muncul Jika Bukan Admin) */}
-            {form.role !== "admin" && (
-              <>
-                <div className="form-group">
-                  <label className="form-label">Lokasi Anda</label>
-                  <div className="input-with-icon location-input">
-                    <input
-                      type="text"
-                      placeholder="Klik tombol untuk mengambil lokasi"
-                      value={form.lokasi}
-                      readOnly
-                    />
-                    <button
-                      type="button"
-                      className="btn-location"
-                      onClick={handleGetLocation}
-                      disabled={loadingLocation}
-                    >
-                      {loadingLocation ? "⏳ Mencari..." : "📍 Ambil Lokasi"}
-                    </button>
-                  </div>
-                  {errors.lokasi && <span className="field-error">{errors.lokasi}</span>}
-                </div>
-
-                {coords && (
-                  <div className="form-group">
-                    <LocationMap
-                      lat={coords.lat}
-                      lng={coords.lng}
-                      label={form.nama || "Lokasi Anda"}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-
             <button className="login-submit" type="submit" disabled={loading}>
               {loading ? "MENYIMPAN..." : "SIMPAN"}
             </button>
@@ -505,7 +401,7 @@ export default function RegisterBySuperadminPage() {
         <div className="info-card">
           <div className="info-item">
             <div className="info-icon icon-teal">
-              <MapPin size={20} />
+              <Users size={20} />
             </div>
             <div>
               <h3>Informasi Berbasis Lokasi</h3>
@@ -571,10 +467,6 @@ export default function RegisterBySuperadminPage() {
               <div><strong>NIK:</strong> {form.nik}</div>
               <div><strong>Alamat:</strong> {form.alamat}</div>
               <div><strong>No. HP:</strong> {form.noHp}</div>
-              {/* Sembunyikan lokasi di konfirmasi jika admin */}
-              {form.role !== "admin" && (
-                <div><strong>Lokasi:</strong> {form.lokasi || "-"}</div>
-              )}
             </div>
 
             <div className="modal-actions">

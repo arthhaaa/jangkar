@@ -9,9 +9,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
     }
 
-    // Sesuaikan endpoint ini dengan route Swagger Laravel Anda
-    // Contoh: /v1/survei-lapangan (mengambil semua data survei)
-    const response = await apiClient.get('/v1/survei-lapangan', {
+    const response = await apiClient.get('/survei-lapangan', {
       headers: { Authorization: `Bearer ${token}` }
     });
 

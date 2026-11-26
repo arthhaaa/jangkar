@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import apiClient from '@/services/api-client'
 import { AUTH_COOKIE_NAME } from '@/services/endpoint'
+import { isSuperadminToken, isManagedUserRole } from '@/lib/superadmin-user-access'
 
 // GET /api/users — list semua user (admin & petugas)
 export async function GET(req: Request) {
@@ -14,6 +15,10 @@ export async function GET(req: Request) {
         { success: false, message: 'Belum login' },
         { status: 401 }
       )
+    }
+
+    if (!(await isSuperadminToken(token))) {
+      return NextResponse.json({ success: false, message: 'Akses hanya untuk superadmin' }, { status: 403 })
     }
 
     const { searchParams } = new URL(req.url)
@@ -51,7 +56,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
-      data: users,
+      data: users.filter((user) => isManagedUserRole(user)),
       meta,
     })
   } catch (error: any) {
@@ -79,7 +84,16 @@ export async function POST(req: Request) {
       )
     }
 
+    if (!(await isSuperadminToken(token))) {
+      return NextResponse.json({ success: false, message: 'Akses hanya untuk superadmin' }, { status: 403 })
+    }
+
     const body = await req.json()
+    if (!['adm', 'ptg'].includes(body.id_role)) {
+      return NextResponse.json({ success: false, message: 'Superadmin hanya dapat membuat akun admin atau petugas' }, { status: 422 })
+    }
+    // Akun admin/petugas tidak memakai lokasi rumah atau titik GPS.
+    delete body.lokasi
 
     // PERBAIKAN: Mengubah '/v1/users' menjadi '/admin/users'
     const res = await apiClient.post('/admin/users', body, {

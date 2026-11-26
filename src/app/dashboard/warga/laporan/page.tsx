@@ -7,13 +7,9 @@ import {
   FileText, User, Phone, Clock, UploadCloud, MapPin, Crosshair, RefreshCw, Send,
 } from "lucide-react";
 
-const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
+const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
   ssr: false,
-  loading: () => (
-    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#f3f4f6" }}>
-      <p style={{ color: "#6b7280", fontSize: "14px" }}>Memuat Peta...</p>
-    </div>
-  ),
+  loading: () => <div style={{ width: "100%", height: "100%", minHeight: 350, display: "grid", placeItems: "center", background: "#f3f4f6" }}>Memuat peta...</div>,
 });
 
 type Wilayah = { kecamatan: string; desa: string; akurasi: string };
@@ -22,6 +18,10 @@ export default function WargaLaporanPage() {
   const [isChecked, setIsChecked] = useState(false);
   const [currentTime, setCurrentTime] = useState("");
   const [isLoadingUser, setIsLoadingUser] = useState(true);
+  const [addressSuggestions, setAddressSuggestions] = useState<Array<{ label: string; coordinates: [number, number] }>>([]);
+  const [isSearchingAddress, setIsSearchingAddress] = useState(false);
+  const [addressSearchMessage, setAddressSearchMessage] = useState<string | null>(null);
+  const [selectedAddress, setSelectedAddress] = useState("");
 
   const [form, setForm] = useState({
     nama_pelapor: "",
@@ -48,6 +48,50 @@ export default function WargaLaporanPage() {
     };
     setCurrentTime(now.toLocaleDateString("id-ID", options) + " WIB");
   }, []);
+
+  useEffect(() => {
+    const query = form.dusun.trim();
+    if (query && query === selectedAddress) {
+      setAddressSuggestions([]);
+      setIsSearchingAddress(false);
+      return;
+    }
+    if (query.length < 3) {
+      setAddressSuggestions([]);
+      setIsSearchingAddress(false);
+      setAddressSearchMessage(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearchingAddress(true);
+      setAddressSearchMessage(null);
+      try {
+        const response = await fetch(`/api/geocoding/search?q=${encodeURIComponent(query)}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data?.message || "Pencarian alamat gagal.");
+        const results = Array.isArray(data?.results) ? data.results : [];
+        setAddressSuggestions(results);
+        if (!results.length) setAddressSearchMessage("Alamat belum ditemukan. Coba nama jalan atau tempat yang lebih lengkap.");
+      } catch (error: any) {
+        if (error.name !== "AbortError") {
+          setAddressSuggestions([]);
+          setAddressSearchMessage(error.message || "Pencarian alamat sedang tidak tersedia.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsSearchingAddress(false);
+      }
+    }, 650);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [form.dusun, selectedAddress]);
 
   useEffect(() => {
     async function fetchUserData() {
@@ -81,7 +125,9 @@ export default function WargaLaporanPage() {
   const resolveWilayah = async (lat: number, lng: number) => {
     setWilayah({ kecamatan: "Memuat...", desa: "...", akurasi: "0" });
     try {
-      const res = await fetch(`/api/v1/wilayah/resolve?lat=${lat}&lng=${lng}`);
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
+      const res = await fetch(`${API_URL}/v1/wilayah/resolve?lat=${lat}&lng=${lng}`);
+      if (!res.ok) throw new Error("Gagal menentukan desa dari titik lokasi.");
       const data = await res.json();
       const result = data.data || data; // Handle format response Laravel
 
@@ -90,10 +136,20 @@ export default function WargaLaporanPage() {
         desa: result.desa || result.nama_desa || "Tidak Diketahui",
         akurasi: "99.0",
       });
-      if (result.id_desa) setForm((f) => ({ ...f, id_desa: result.id_desa }));
+      setForm((f) => ({ ...f, id_desa: result.id_desa || result.desa_id || "" }));
     } catch {
       setWilayah({ kecamatan: "Di Luar Jember", desa: "Titik terlalu jauh", akurasi: "0" });
+      setForm((f) => ({ ...f, id_desa: "" }));
     }
+  };
+
+  const handleLocationSelect = (lat: number, lng: number, dataWilayah: { id_desa: string; kecamatan: string; desa: string } | null) => {
+    setForm((prev) => ({ ...prev, lokasi: [lat, lng], id_desa: dataWilayah?.id_desa || "", kecamatan: dataWilayah?.kecamatan || "" }));
+    setWilayah({
+      kecamatan: dataWilayah?.kecamatan || "Di Luar Jember",
+      desa: dataWilayah?.desa || "-",
+      akurasi: dataWilayah ? "99.0" : "0",
+    });
   };
 
   const ambilLokasiSaya = () => {
@@ -112,9 +168,40 @@ export default function WargaLaporanPage() {
     );
   };
 
-  const handleMapClick = (latlng: { lat: number; lng: number }) => {
-    setForm((f) => ({ ...f, lokasi: [latlng.lat, latlng.lng] }));
-    resolveWilayah(latlng.lat, latlng.lng);
+  const handleAddressChange = (value: string) => {
+    setSelectedAddress("");
+    setForm((prev) => ({ ...prev, dusun: value, lokasi: null, id_desa: "", kecamatan: "" }));
+    setWilayah({ kecamatan: "-", desa: "-", akurasi: "0" });
+    setAddressSearchMessage(null);
+  };
+
+  const pilihSaranAlamat = async (suggestion: { label: string; coordinates: [number, number] }) => {
+    const [lng, lat] = suggestion.coordinates;
+    setSelectedAddress(suggestion.label);
+    setAddressSuggestions([]);
+    setAddressSearchMessage(null);
+    setForm((prev) => ({ ...prev, dusun: suggestion.label, lokasi: [lat, lng], id_desa: "", kecamatan: "" }));
+    setWilayah({ kecamatan: "Mendeteksi...", desa: "Mendeteksi...", akurasi: "0" });
+
+    try {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
+      const response = await fetch(`${API_URL}/v1/wilayah/resolve?lat=${lat}&lng=${lng}`);
+      if (!response.ok) throw new Error("Gagal menentukan desa untuk alamat ini.");
+      const json = await response.json();
+      const data = json.data || json;
+      const idDesa = data.id_desa || data.desa_id;
+      const kecamatan = data.kecamatan || data.nama_kecamatan;
+      const desa = data.desa || data.nama_desa;
+      if (idDesa && kecamatan && desa) {
+        handleLocationSelect(lat, lng, { id_desa: String(idDesa), kecamatan, desa });
+      } else {
+        handleLocationSelect(lat, lng, null);
+        setAddressSearchMessage("Alamat ini di luar Jember. Pilih alamat lain atau tandai titik langsung di peta.");
+      }
+    } catch (error: any) {
+      handleLocationSelect(lat, lng, null);
+      setAddressSearchMessage(error.message || "Gagal menentukan desa untuk alamat ini.");
+    }
   };
 
   const handleSubmit = async () => {
@@ -178,7 +265,7 @@ export default function WargaLaporanPage() {
       style={{
         minHeight: "100vh",
         width: "100%",
-        paddingTop: "140px",
+        paddingTop: "24px",
         paddingBottom: "60px",
         paddingLeft: "20px",
         paddingRight: "20px",
@@ -209,7 +296,7 @@ export default function WargaLaporanPage() {
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                 <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>Nama Pelapor <span style={{ color: "#ef4444" }}>*</span></label>
-                <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic" }}>Dapat diubah</span>
+                <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic" }}>Terisi dari profil warga</span>
               </div>
               <div style={{ position: "relative" }}>
                 <div style={{ position: "absolute", top: 0, bottom: 0, left: "14px", display: "flex", alignItems: "center", pointerEvents: "none" }}><User size={18} color="#94a3b8" /></div>
@@ -218,8 +305,9 @@ export default function WargaLaporanPage() {
                   placeholder={isLoadingUser ? "Memuat nama..." : "Nama Lengkap"} 
                   value={form.nama_pelapor} 
                   onChange={(e) => setForm({ ...form, nama_pelapor: e.target.value })} 
+                  readOnly={Boolean(form.nama_pelapor)}
                   disabled={isLoadingUser}
-                  style={{ width: "100%", backgroundColor: isLoadingUser ? "#f1f5f9" : "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px 12px 42px", outline: "none", color: "#0f172a" }} 
+                  style={{ width: "100%", backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px 12px 42px", outline: "none", color: "#0f172a" }} 
                 />
               </div>
             </div>
@@ -233,7 +321,9 @@ export default function WargaLaporanPage() {
                     type="text" 
                     placeholder="81234567890" 
                     value={form.kontak_pelapor} 
-                    onChange={(e) => setForm({ ...form, kontak_pelapor: e.target.value.replace(/\D/g, "") })} 
+                    onChange={(e) => setForm({ ...form, kontak_pelapor: e.target.value.replace(/\D/g, "") })}
+                    readOnly={Boolean(form.kontak_pelapor)}
+                    disabled={isLoadingUser}
                     style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", padding: "12px", outline: "none", border: "none" }} 
                   />
                 </div>
@@ -270,12 +360,33 @@ export default function WargaLaporanPage() {
               </div>
             </div>
 
-            <div style={{ position: "relative", width: "100%", flex: 1, minHeight: "500px", borderRadius: "12px", overflow: "hidden", border: "1px solid #e2e8f0" }}>
-              <PetaInteraktif 
-                role="warga"
-                targetLocation={form.lokasi} 
-                onMapClick={handleMapClick} 
-              />
+            <div style={{ position: "relative", width: "100%", height: "350px", borderRadius: "12px", overflow: "hidden", border: "1px solid #e2e8f0" }}>
+              <PetaFormLokasi lokasi={form.lokasi} onLocationSelect={handleLocationSelect} />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+              <div style={{ minWidth: 0 }}>
+                <label htmlFor="alamat-jalan-warga" style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Cari alamat / nama jalan <span style={{ color: "#ef4444" }}>*</span></label>
+                <div style={{ position: "relative" }}>
+                  <div style={{ position: "absolute", top: 0, bottom: 0, left: "14px", display: "flex", alignItems: "center", pointerEvents: "none", zIndex: 1 }}><MapPin size={16} color="#94a3b8" /></div>
+                  <input id="alamat-jalan-warga" type="text" autoComplete="off" placeholder="Ketik nama jalan atau tempat" value={form.dusun} onChange={(event) => handleAddressChange(event.target.value)} style={{ width: "100%", boxSizing: "border-box", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px 12px 40px", outline: "none" }} />
+                  {addressSuggestions.length > 0 && (
+                    <div role="listbox" aria-label="Saran alamat" style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 1200, maxHeight: 220, overflowY: "auto", background: "white", border: "1px solid #cbd5e1", borderRadius: 10, boxShadow: "0 8px 20px rgba(15,23,42,0.15)" }}>
+                      {addressSuggestions.map((suggestion, index) => (
+                        <button key={`${suggestion.label}-${index}`} type="button" role="option" onMouseDown={(event) => event.preventDefault()} onClick={() => void pilihSaranAlamat(suggestion)} style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 12px", background: "white", border: "none", borderBottom: index < addressSuggestions.length - 1 ? "1px solid #e2e8f0" : "none", color: "#1e293b", cursor: "pointer", fontSize: 13 }}>
+                          <MapPin size={14} style={{ display: "inline", marginRight: 6, color: "#2563eb" }} />{suggestion.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <p style={{ margin: "5px 0 0", fontSize: 11, color: "#64748b" }}>{isSearchingAddress ? "Mencari alamat…" : addressSearchMessage || "Pilih saran untuk memindahkan pin; titik masih bisa disesuaikan pada peta."}</p>
+                <p style={{ margin: "3px 0 0", fontSize: 10, color: "#94a3b8" }}>Pencarian alamat menggunakan data OpenStreetMap melalui Photon.</p>
+              </div>
+              <div>
+                <label htmlFor="rtrw-warga" style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>RT / RW</label>
+                <input id="rtrw-warga" type="text" placeholder="Contoh: 001/002" value={form.rtrw} onChange={(event) => setForm({ ...form, rtrw: event.target.value })} style={{ width: "100%", boxSizing: "border-box", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px", outline: "none" }} />
+              </div>
             </div>
 
             <div style={{ backgroundColor: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "12px", padding: "16px" }}>

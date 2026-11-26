@@ -5,41 +5,43 @@ import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { User, LogOut, MapPin, Mail, Phone } from 'lucide-react'
+import { User, LogOut, MapPin, Mail, Phone, ChevronDown } from 'lucide-react'
 import type { Role } from '@/types/user'
 
+type MenuItem = { label: string; href?: string; children?: { label: string; href: string }[] }
+
 // ==== KONFIGURASI MENU PER ROLE ====
-const MENU_CONFIG: Record<Role, { label: string; href: string }[]> = {
+const MENU_CONFIG: Record<Role, MenuItem[]> = {
   warga: [
     { label: 'Beranda', href: '/dashboard/warga' },
     { label: 'Peta', href: '/dashboard/warga/peta' },
     { label: 'Laporan', href: '/dashboard/warga/laporan' },
-    { label: 'Pengajuan Dropping Air Bersih', href: '/dashboard/warga/pengajuan-dropping' },
-    { label: 'Pengajuan Survei Geolistrik', href: '/dashboard/warga/pengajuan-geolistrik' },
+    { label: 'Pengajuan Dropping Air Bersih', href: '/dashboard/warga/pengajuan/dropping-air' },
+    { label: 'Pengajuan Survei Geolistrik', href: '/dashboard/warga/pengajuan/geolistrik' },
   ],
   petugas: [
     { label: 'Beranda', href: '/dashboard/petugas' },
-    { label: 'Peta', href: '/dashboard/petugas/lapangan' },
-    { label: 'Survei Laporan', href: '/dashboard/petugas/survei/laporan' },
-    { label: 'Survei Geolistrik', href: '/dashboard/petugas/survei/geolistrik' },
+    { label: 'Peta Laporan', href: '/dashboard/petugas/lapangan' },
+    { label: 'Survei Lapangan', href: '/dashboard/petugas/survei' },
   ],
   admin: [
     { label: 'Beranda', href: '/dashboard/admin' },
-    { label: 'Laporan', href: '/dashboard/admin/validasi/laporan' },
-    { label: 'Dropping Air', href: '/dashboard/admin/pengajuan-dropping' },
-    { label: 'Pengajuan Geolistrik', href: '/dashboard/admin/pengajuan-geolistrik' },
-    { label: 'Survei Lapangan', href: '/dashboard/admin/rekap-survey/lapangan' },
-    { label: 'Hasil Geolistrik', href: '/dashboard/admin/rekap-survey/geolistrik' },
+    { label: 'Peta Laporan', href: '/dashboard/admin/validasi/laporan' },
+    {
+      label: 'Survei Lapangan',
+      children: [
+        { label: 'Semua Survei', href: '/dashboard/admin/rekap-survey/lapangan' },
+        { label: 'Kekeringan', href: '/dashboard/admin/rekap-survey/lapangan?jenis=kekeringan' },
+        { label: 'Dropping Air', href: '/dashboard/admin/rekap-survey/lapangan?jenis=droping' },
+        { label: 'Geolistrik', href: '/dashboard/admin/rekap-survey/lapangan?jenis=geolistrik' },
+      ],
+    },
   ],
   superadmin: [
     { label: 'Beranda', href: '/dashboard/superadmin' },
-    { label: 'Pengguna', href: '/dashboard/superadmin/users' },
-    { label: 'Peta', href: '/dashboard/superadmin/peta' },
-    { label: 'Laporan', href: '/dashboard/superadmin/laporan' },
-    { label: 'Dropping Air', href: '/dashboard/superadmin/pengajuan-dropping' },
-    { label: 'Pengajuan Geolistrik', href: '/dashboard/superadmin/pengajuan-geolistrik' },
-    { label: 'Survei Lapangan', href: '/dashboard/superadmin/survei/lapangan' },
-    { label: 'Hasil Geolistrik', href: '/dashboard/superadmin/survei/geolistrik' },
+    { label: 'Peta Laporan', href: '/dashboard/superadmin/peta' },
+    { label: 'Hasil Survei', href: '/dashboard/superadmin/survei' },
+    { label: 'Manajemen Pengguna', href: '/dashboard/superadmin/users' },
   ],
 }
 
@@ -236,6 +238,60 @@ function ProfileButton({
   )
 }
 
+function NavDropdown({ item, active }: { item: MenuItem; active: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [position, setPosition] = useState({ top: 0, left: 0 })
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+
+  useEffect(() => setMounted(true), [])
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const updatePosition = () => {
+      const rect = buttonRef.current?.getBoundingClientRect()
+      if (rect) setPosition({ top: rect.bottom + 8, left: Math.max(8, Math.min(rect.left, window.innerWidth - 220)) })
+    }
+    const closeOutside = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (!buttonRef.current?.contains(target) && !dropdownRef.current?.contains(target)) setOpen(false)
+    }
+    updatePosition()
+    document.addEventListener('mousedown', closeOutside)
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      document.removeEventListener('mousedown', closeOutside)
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open])
+
+  const dropdown = open && mounted && item.children
+    ? createPortal(
+        <div ref={dropdownRef} style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 100000, minWidth: 210, padding: 6, borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', boxShadow: '0 14px 32px rgba(15,23,42,.22)' }}>
+          {item.children.map((child) => (
+            <Link key={child.href} href={child.href} onClick={() => setOpen(false)} style={{ display: 'block', padding: '10px 12px', borderRadius: 8, color: '#1e293b', textDecoration: 'none', fontSize: 13, fontWeight: 600 }} onMouseEnter={(event) => { event.currentTarget.style.background = '#fff1f2'; event.currentTarget.style.color = '#b91c1c' }} onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent'; event.currentTarget.style.color = '#1e293b' }}>
+              {child.label}
+            </Link>
+          ))}
+        </div>,
+        document.body,
+      )
+    : null
+
+  return (
+    <>
+      <button ref={buttonRef} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#fff', fontSize: 13, fontWeight: active ? 'bold' : 500, padding: '8px 16px', border: 0, borderRadius: 999, background: active || open ? '#7f1d1d' : 'transparent', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+        {item.label}<ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+      </button>
+      {dropdown}
+    </>
+  )
+}
+
 // ==== LAYOUT UTAMA ====
 export default function DashboardLayout({
   children,
@@ -258,8 +314,7 @@ export default function DashboardLayout({
     pathname.includes('/pengajuan-dropping') ||
     pathname.includes('/pengajuan-geolistrik')||
     pathname.includes('/petugas/lapangan') || 
-    pathname.includes('/petugas/laporan') ||    
-    pathname.includes('/petugas/survei');        
+    pathname.includes('/petugas/laporan');
 
   // ===== AUTO-HIDE NAVBAR =====
   useEffect(() => {
@@ -397,26 +452,20 @@ export default function DashboardLayout({
           }}
         >
           {menuItems.map((item) => {
-            const pathOnly = item.href.split('?')[0]
-            const isActive =
-              pathname === pathOnly || pathname.startsWith(pathOnly + '/')
+            if (item.children) {
+              return <NavDropdown key={item.label} item={item} active={pathname.includes('/rekap-survey')} />
+            }
+            const href = item.href || '#'
+            const pathOnly = href.split('?')[0]
+            const isRoleHome = pathOnly === `/dashboard/${role}`
+            // Beranda adalah prefix semua halaman dalam dashboard role tersebut,
+            // jadi hanya aktif saat URL tepat berada di halaman beranda.
+            const isActive = isRoleHome
+              ? pathname === pathOnly
+              : pathname === pathOnly || pathname.startsWith(pathOnly + '/')
 
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                style={{
-                  color: '#fff',
-                  textDecoration: 'none',
-                  fontSize: 13,
-                  fontWeight: isActive ? 'bold' : 500,
-                  padding: '8px 16px',
-                  borderRadius: '999px',
-                  background: isActive ? '#7f1d1d' : 'transparent',
-                  transition: 'background 0.2s',
-                  whiteSpace: 'nowrap',
-                }}
-              >
+              <Link key={href} href={href} style={{ color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: isActive ? 'bold' : 500, padding: '8px 16px', borderRadius: '999px', background: isActive ? '#7f1d1d' : 'transparent', transition: 'background 0.2s', whiteSpace: 'nowrap' }}>
                 {item.label}
               </Link>
             )

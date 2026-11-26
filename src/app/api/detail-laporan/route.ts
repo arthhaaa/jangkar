@@ -18,9 +18,9 @@ export async function GET(req: Request) {
     }
 
     // Sesuaikan endpoint ini dengan Swagger Laravel Anda
-    let endpoint = `/v1/laporan-kekeringan/${id}`;
-    if (jenis === 'droping') endpoint = `/v1/laporan-droping-air/${id}`;
-    if (jenis === 'geolistrik') endpoint = `/v1/laporan-geolistrik/${id}`;
+    let endpoint = `/laporan-kekeringan/${id}`;
+    if (jenis === 'droping') endpoint = `/laporan-droping-air/${id}`;
+    if (jenis === 'geolistrik') endpoint = `/laporan-geolistrik/${id}`;
 
     const response = await apiClient.get(endpoint, {
       headers: { Authorization: `Bearer ${token}` }

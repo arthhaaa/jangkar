@@ -62,7 +62,11 @@ export default function DetailUserPage() {
           const foundUser = userList.find((u: any) => String(u.id) === String(id))
           
           if (foundUser) {
-            setUser(foundUser)
+            if (foundUser.id_role === 'adm' || foundUser.id_role === 'ptg') {
+              setUser(foundUser)
+            } else {
+              showPopup('error', 'Superadmin hanya dapat mengelola akun admin dan petugas.')
+            }
           } else {
             showPopup('error', 'User tidak ditemukan di database.')
           }
