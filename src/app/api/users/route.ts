@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import apiClient from '@/services/api-client'
 import { AUTH_COOKIE_NAME } from '@/services/endpoint'
-import { isSuperadminToken, isManagedUserRole } from '@/lib/superadmin-user-access'
+import { isAdminToken, isSuperadminToken, isManagedUserRole } from '@/lib/superadmin-user-access'
 
 // GET /api/users — list semua user (admin & petugas)
 export async function GET(req: Request) {
@@ -17,11 +17,14 @@ export async function GET(req: Request) {
       )
     }
 
-    if (!(await isSuperadminToken(token))) {
+    const { searchParams } = new URL(req.url)
+    const requestedRole = searchParams.get('role')?.toLowerCase() ?? ''
+    const isSuperadmin = await isSuperadminToken(token)
+    const isAdminPetugasLookup = requestedRole === 'ptg' && await isAdminToken(token)
+    if (!isSuperadmin && !isAdminPetugasLookup) {
       return NextResponse.json({ success: false, message: 'Akses hanya untuk superadmin' }, { status: 403 })
     }
 
-    const { searchParams } = new URL(req.url)
     const params: Record<string, string> = {}
     if (searchParams.get('role')) params.role = searchParams.get('role')!
     if (searchParams.get('search')) params.search = searchParams.get('search')!
@@ -56,7 +59,9 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
-      data: users.filter((user) => isManagedUserRole(user)),
+      data: users.filter((user) => isAdminPetugasLookup
+        ? ['ptg', 'petugas', 'petugas_lapangan'].includes(String(user.id_role ?? user.role ?? '').toLowerCase())
+        : isManagedUserRole(user)),
       meta,
     })
   } catch (error: any) {

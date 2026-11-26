@@ -9,10 +9,19 @@ export function isManagedUserRole(user: Record<string, unknown>) {
 }
 
 export async function isSuperadminToken(token: string) {
+  const role = await getTokenRole(token)
+  return role === 'sadm' || role === 'spr' || role === 'superadmin'
+}
+
+export async function isAdminToken(token: string) {
+  const role = await getTokenRole(token)
+  return role === 'adm' || role === 'admin'
+}
+
+async function getTokenRole(token: string) {
   const response = await apiClient.get(ENDPOINTS.ME, {
     headers: { Authorization: `Bearer ${token}` },
   })
   const user = response.data?.data?.user ?? response.data?.data ?? response.data
-  const role = user?.id_role ?? user?.role
-  return role === 'sadm' || role === 'spr' || role === 'superadmin'
+  return String(user?.id_role ?? user?.role ?? '').toLowerCase()
 }

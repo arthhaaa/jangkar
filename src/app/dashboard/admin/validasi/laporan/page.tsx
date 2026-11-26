@@ -66,7 +66,6 @@ export default function AdminLaporanPage() {
         reportsResponse.json(), staffResponse.json(),
       ]);
       if (!reportsResponse.ok) throw new Error(reportData?.message || "Gagal mengambil data laporan.");
-      if (!staffResponse.ok) throw new Error(staffData?.message || "Gagal mengambil daftar petugas.");
 
       const mapData = (source: any, jenis: string) => {
         const reports = source?.data || source;
@@ -85,7 +84,7 @@ export default function AdminLaporanPage() {
       ]);
       const users = Array.isArray(staffData?.data) ? staffData.data : [];
       setPetugasList(users.filter((user: Petugas) => (user.id_role === "ptg" || user.role === "petugas") && user.is_active !== false));
-      setErrorMsg(null);
+      setErrorMsg(staffResponse.ok ? null : staffData?.message || "Titik laporan dimuat, tetapi daftar petugas gagal diambil.");
     } catch (error: any) {
       setErrorMsg(error.message || "Gagal memuat data admin.");
     } finally {
