@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import Navbar from '@/components/Navbar'
+import { REPORTS_UPDATED_EVENT, REPORTS_UPDATED_STORAGE_KEY } from '@/lib/report-events'
 
 const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), {
   ssr: false,
@@ -44,14 +45,30 @@ export default function PetaPage() {
         setLoading(false)
       }
     }
-    fetchLaporan()
+    void fetchLaporan()
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchLaporan()
+    }, 10000)
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void fetchLaporan() }
+    const refreshFromStorage = (event: StorageEvent) => { if (event.key === REPORTS_UPDATED_STORAGE_KEY) void fetchLaporan() }
+    window.addEventListener('focus', fetchLaporan)
+    window.addEventListener(REPORTS_UPDATED_EVENT, fetchLaporan)
+    window.addEventListener('storage', refreshFromStorage)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      window.clearInterval(refreshTimer)
+      window.removeEventListener('focus', fetchLaporan)
+      window.removeEventListener(REPORTS_UPDATED_EVENT, fetchLaporan)
+      window.removeEventListener('storage', refreshFromStorage)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [])
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100vh', overflow: 'hidden' }}>
       <Navbar />
       <PetaInteraktif
-        role="admin"
+        role="warga"
         laporanList={laporanList}
         loading={loading}
         isModeLapor={false}

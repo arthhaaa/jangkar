@@ -4,8 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import ImageUploadField from "@/components/ImageUploadField";
 import {
-  FileText, User, Phone, Clock, UploadCloud, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Map
+  FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Map
 } from "lucide-react";
 
 // Import Peta (Menggunakan PetaFormLokasi yang sudah kita buat sebelumnya)
@@ -140,9 +141,7 @@ export default function PengajuanGeolistrikPage() {
     const alamat_lokasi = [form.dusun, form.rtrw].filter(Boolean).join(", ");
     
     const fd = new FormData();
-    // Sesuaikan nama field ini dengan request backend Anda
-    fd.append("nama_pemohon", form.nama_pemohon.trim());
-    fd.append("kontak_pemohon", form.kontak_pemohon.trim());
+    // Kirim field sesuai kontrak POST /api/v1/laporan-geolistrik.
     fd.append("deskripsi", form.deskripsi_kebutuhan.trim());
     fd.append("id_desa", form.id_desa);
     fd.append("alamat_lokasi", alamat_lokasi);
@@ -152,7 +151,7 @@ export default function PengajuanGeolistrikPage() {
     fd.append("lokasi[coordinates][0]", String(form.lokasi[1])); // Longitude
     fd.append("lokasi[coordinates][1]", String(form.lokasi[0])); // Latitude
 
-    fotos.forEach((f) => fd.append("fotos[]", f));
+    fotos.forEach((f) => fd.append("foto[]", f));
 
     setSubmitting(true);
     try {
@@ -160,8 +159,7 @@ export default function PengajuanGeolistrikPage() {
       const headers: HeadersInit = { Accept: "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      // Pastikan endpoint ini sesuai dengan route backend untuk geolistrik
-      const res = await fetch(`${API_URL}/v1/pengajuan-geolistrik`, { 
+      const res = await fetch(`${API_URL}/v1/laporan-geolistrik`, {
         method: "POST", 
         headers, 
         body: fd 
@@ -233,13 +231,7 @@ export default function PengajuanGeolistrikPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "8px", display: "block" }}>Foto Kondisi Lokasi <span style={{ color: "#ef4444" }}>*</span></label>
-              <p style={{ fontSize: "12px", color: "#64748b", marginTop: "-4px", marginBottom: "8px" }}>Format: JPG, PNG. Maks 10MB.</p>
-              <input id="file-input" type="file" accept="image/*" multiple onChange={(e) => setFotos(Array.from(e.target.files ?? []))} style={{ display: "none" }} />
-              <label htmlFor="file-input" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", backgroundColor: "#f8fafc", border: "2px dashed #cbd5e1", borderRadius: "12px", padding: "16px", cursor: "pointer" }}>
-                <UploadCloud size={20} color="#2563eb" />
-                <span style={{ fontSize: "14px", fontWeight: 600, color: "#1e293b" }}>{fotos.length > 0 ? `${fotos.length} Foto Dipilih` : "Klik untuk upload foto"}</span>
-              </label>
+              <ImageUploadField files={fotos} onFilesChange={setFotos} label="Foto Kondisi Lokasi" />
             </div>
           </div>
 

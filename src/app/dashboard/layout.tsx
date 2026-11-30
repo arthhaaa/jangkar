@@ -17,20 +17,20 @@ const MENU_CONFIG: Record<Role, MenuItem[]> = {
     { label: 'Peta', href: '/dashboard/warga/peta' },
     { label: 'Laporan', href: '/dashboard/warga/laporan' },
     { label: 'Pengajuan Dropping Air Bersih', href: '/dashboard/warga/pengajuan/dropping-air' },
-    { label: 'Pengajuan Survei Geolistrik', href: '/dashboard/warga/pengajuan/geolistrik' },
+    { label: 'Pengajuan Geolistrik', href: '/dashboard/warga/pengajuan/geolistrik' },
   ],
   petugas: [
     { label: 'Beranda', href: '/dashboard/petugas' },
     { label: 'Peta Laporan', href: '/dashboard/petugas/lapangan' },
-    { label: 'Survei Lapangan', href: '/dashboard/petugas/survei' },
+    { label: 'Laporan Lapangan', href: '/dashboard/petugas/survei' },
   ],
   admin: [
     { label: 'Beranda', href: '/dashboard/admin' },
     { label: 'Peta Laporan', href: '/dashboard/admin/validasi/laporan' },
     {
-      label: 'Survei Lapangan',
+      label: 'Laporan Lapangan',
       children: [
-        { label: 'Semua Survei', href: '/dashboard/admin/rekap-survey/lapangan' },
+        { label: 'Semua Laporan', href: '/dashboard/admin/rekap-survey/lapangan' },
         { label: 'Kekeringan', href: '/dashboard/admin/rekap-survey/lapangan?jenis=kekeringan' },
         { label: 'Dropping Air', href: '/dashboard/admin/rekap-survey/lapangan?jenis=droping' },
         { label: 'Geolistrik', href: '/dashboard/admin/rekap-survey/lapangan?jenis=geolistrik' },
@@ -40,7 +40,7 @@ const MENU_CONFIG: Record<Role, MenuItem[]> = {
   superadmin: [
     { label: 'Beranda', href: '/dashboard/superadmin' },
     { label: 'Peta Laporan', href: '/dashboard/superadmin/peta' },
-    { label: 'Hasil Survei', href: '/dashboard/superadmin/survei' },
+    { label: 'Laporan Lapangan', href: '/dashboard/superadmin/survei' },
     { label: 'Manajemen Pengguna', href: '/dashboard/superadmin/users' },
   ],
 }

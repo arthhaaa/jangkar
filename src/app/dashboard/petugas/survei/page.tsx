@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ClipboardList, Clock3, Droplets, Eye, FilePlus2, History, Loader2, MapPin, Zap } from "lucide-react";
+import { AlertTriangle, Bell, ClipboardList, Clock3, Droplets, Eye, FilePlus2, History, Loader2, MapPin, Zap } from "lucide-react";
+import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
 
 type Tab = "tugas" | "riwayat";
 
@@ -17,8 +18,9 @@ const normalizeIds = (value: any): string[] => {
   if (value == null) return [];
   if (Array.isArray(value)) return value.flatMap(normalizeIds);
   if (typeof value === "object") {
-    const id = value.id_user ?? value.user_id ?? value.id_petugas ?? value.id;
-    return id == null ? [] : [String(id)];
+    const id = value.id_user ?? value.user_id ?? value.id_petugas ?? value.petugas_id ?? value.pivot?.id_user ?? value.pivot?.user_id ?? value.id;
+    if (id != null) return [String(id)];
+    return [value.petugas_ids, value.assigned_petugas_ids, value.petugas_ditugaskan_ids, value.petugas, value.users, value.data, value.pivot].flatMap(normalizeIds);
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -32,6 +34,16 @@ const normalizeIds = (value: any): string[] => {
 };
 
 const getReportId = (survey: any) => String(survey.id_laporan ?? survey.laporan_id ?? survey.laporan?.id ?? "");
+const formatReportInputDate = (report: any) => {
+  const values = [report.created_at, report.tanggal_pelaporan, report.waktu_penginputan];
+  const value = values.find((item) => typeof item === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(item)) || values.find(Boolean);
+  if (!value) return "-";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeZone: "Asia/Jakarta" };
+  if (typeof value === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(value)) options.timeStyle = "short";
+  return new Intl.DateTimeFormat("id-ID", options).format(parsed) + (options.timeStyle ? " WIB" : "");
+};
 const toLabel = (value: any): string => {
   if (value == null) return "";
   if (typeof value === "string" || typeof value === "number") return String(value);
@@ -40,7 +52,7 @@ const toLabel = (value: any): string => {
 };
 const getSurveyTypeLabel = (type: string) => type === "droping" || type === "droping_air" ? "Dropping Air" : type === "geolistrik" ? "Geolistrik" : "Kekeringan";
 const getTypeIcon = (type: string) => type === "droping" || type === "droping_air" ? Droplets : type === "geolistrik" ? Zap : AlertTriangle;
-const isApproved = (report: any) => ["sp02", "sp03", "diproses", "proses", "diterima", "disetujui", "approved", "selesai"].includes(String(report.status_efektif || report.status_pengaduan || report.status || "").toLowerCase());
+const isRejected = (report: any) => ["sp04", "ditolak", "rejected"].includes(String(report.status_efektif || report.status_pengaduan || report.status || "").toLowerCase());
 
 export default function PetugasSurveiPage() {
   const [userId, setUserId] = useState("");
@@ -65,8 +77,8 @@ export default function PetugasSurveiPage() {
           reportsResponse.json(), historyResponse.ok ? historyResponse.json() : Promise.resolve([]), userResponse.ok ? userResponse.json() : Promise.resolve(null),
         ]);
         if (cancelled) return;
-        const currentUser = userData?.data?.user ?? userData?.data ?? userData?.user;
-        setUserId(currentUser?.id == null ? "" : String(currentUser.id));
+        const currentUser = userData?.data?.user ?? userData?.data?.profile ?? userData?.data ?? userData?.user ?? userData?.profile;
+        setUserId(currentUser?.id == null && currentUser?.id_user == null && currentUser?.user_id == null && currentUser?.id_petugas == null ? "" : String(currentUser.id ?? currentUser.id_user ?? currentUser.user_id ?? currentUser.id_petugas));
         setLaporanList([
           ...unwrapList(reportData.kekeringan).map((item) => ({ ...item, jenis_laporan: "kekeringan" })),
           ...unwrapList(reportData.droping).map((item) => ({ ...item, jenis_laporan: "droping" })),
@@ -80,7 +92,16 @@ export default function PetugasSurveiPage() {
       }
     };
     void loadData();
-    return () => { cancelled = true; };
+    const refreshAssignedReports = () => {
+      if (!cancelled && document.visibilityState === "visible") void loadData();
+    };
+    const refreshTimer = window.setInterval(refreshAssignedReports, 10000);
+    window.addEventListener("focus", refreshAssignedReports);
+    return () => {
+      cancelled = true;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener("focus", refreshAssignedReports);
+    };
   }, []);
 
   const historySaya = useMemo(() => {
@@ -94,10 +115,8 @@ export default function PetugasSurveiPage() {
 
   const idSurveiSaya = useMemo(() => new Set(historySaya.map(getReportId).filter(Boolean)), [historySaya]);
   const tugasSaya = useMemo(() => laporanList.filter((report) => {
-    if (!userId || !isApproved(report)) return false;
-    const assignedIds = [report.petugas_ids, report.assigned_petugas_ids, report.petugas_ditugaskan_ids, report.id_petugas, report.petugas]
-      .flatMap(normalizeIds);
-    return assignedIds.includes(userId) && !idSurveiSaya.has(String(report.id));
+    if (!userId || isRejected(report)) return false;
+    return getAssignedPetugasIds(report).includes(userId) && !idSurveiSaya.has(String(report.id));
   }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [laporanList, userId, idSurveiSaya]);
 
   const fotoUrl = (url?: string) => {
@@ -123,6 +142,12 @@ export default function PetugasSurveiPage() {
           <button type="button" onClick={() => setActiveTab("tugas")} style={tabStyle(activeTab === "tugas")}><ClipboardList size={16} />Tugas perlu diisi<span style={countStyle(activeTab === "tugas")}>{tugasSaya.length}</span></button>
           <button type="button" onClick={() => setActiveTab("riwayat")} style={tabStyle(activeTab === "riwayat")}><History size={16} />Riwayat saya<span style={countStyle(activeTab === "riwayat")}>{historySaya.length}</span></button>
         </div>
+
+        {tugasSaya.length > 0 && <button type="button" onClick={() => setActiveTab("tugas")} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", marginBottom: 16, padding: "12px 15px", border: "1px solid #99f6e4", borderRadius: 12, background: "#f0fdfa", color: "#115e59", textAlign: "left", cursor: "pointer" }}>
+          <Bell size={18} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, fontSize: 13 }}><strong>{tugasSaya.length} tugas baru ditugaskan kepada Anda.</strong> Daftar diperbarui otomatis setiap 10 detik.</span>
+          <span style={{ fontSize: 12, fontWeight: 750, whiteSpace: "nowrap" }}>Lihat tugas →</span>
+        </button>}
 
         {errorMsg && <div role="alert" style={{ marginBottom: 16, padding: 13, borderRadius: 10, background: "#fef2f2", color: "#b91c1c", fontSize: 13 }}>{errorMsg}</div>}
 
@@ -155,7 +180,8 @@ export default function PetugasSurveiPage() {
                   <span style={{ flexShrink: 0, padding: "5px 8px", borderRadius: 999, background: isHistory ? "#ecfdf5" : "#fff7ed", color: isHistory ? "#047857" : "#c2410c", fontSize: 10, fontWeight: 800 }}>{isHistory ? "SUDAH DIISI" : "PERLU DISURVEI"}</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 12, color: "#64748b", fontSize: 12, lineHeight: 1.5 }}><MapPin size={14} style={{ flexShrink: 0, marginTop: 1 }} />{subtitle}</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 9, color: "#94a3b8", fontSize: 11 }}><Clock3 size={13} />{isHistory ? `Disurvei ${item.tanggal_survei || item.created_at || "-"}` : `Laporan ${item.tanggal_pelaporan || item.created_at || "-"}`}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 9, color: "#94a3b8", fontSize: 11 }}><Clock3 size={13} />{isHistory ? `Disurvei ${item.tanggal_survei || item.created_at || "-"}` : `Laporan ${formatReportInputDate(item)}`}</div>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 9, color: "#64748b", fontSize: 11 }}><span style={{ flexShrink: 0, fontWeight: 700 }}>ID Laporan:</span><span style={{ overflowWrap: "anywhere", fontFamily: "monospace" }}>{reportId || "-"}</span></div>
                 {isHistory ? (
                   <button type="button" onClick={() => setSelectedHistory(item)} style={{ ...actionStyle, marginTop: 15, width: "100%", color: "#1d4ed8", background: "#eff6ff", border: "1px solid #dbeafe" }}><Eye size={16} />Lihat hasil survei</button>
                 ) : (

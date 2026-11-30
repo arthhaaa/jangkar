@@ -112,6 +112,7 @@ function AdminRekapSurveyContent() {
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                    <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>ID Laporan</th>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Tanggal Survei</th>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Jenis</th>
                     <th style={{ padding: '16px', fontSize: '13px', fontWeight: 'bold', color: '#475569' }}>Kondisi</th>
@@ -122,6 +123,7 @@ function AdminRekapSurveyContent() {
                 <tbody>
                   {filteredSurveiList.map((survei: any) => (
                     <tr key={survei.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '16px', fontSize: '12px', color: '#334155', fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{survei.id_laporan ?? survei.laporan_id ?? survei.laporan?.id ?? '-'}</td>
                       <td style={{ padding: '16px', fontSize: '14px', color: '#0f172a' }}>
                         <div style={{ fontWeight: 'bold' }}>{survei.tanggal_survei ? new Date(survei.tanggal_survei).toLocaleDateString('id-ID') : '-'}</div>
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>{survei.created_at ? new Date(survei.created_at).toLocaleTimeString('id-ID') + ' WIB' : ''}</div>

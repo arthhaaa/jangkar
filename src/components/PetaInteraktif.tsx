@@ -6,7 +6,8 @@ import { MapContainer, TileLayer, GeoJSON, Marker, useMap, ScaleControl, Popup, 
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import * as turf from '@turf/turf'
-import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets, X, Image as ImageIcon, MapPin } from 'lucide-react'
+import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets, X, Image as ImageIcon, MapPin, ChevronDown } from 'lucide-react'
+import { collectReportPhotos } from '@/lib/report-photos'
 
 // ==========================================
 // 1. KONFIGURASI ICON KUSTOM & DINAMIS
@@ -38,7 +39,7 @@ const createCustomIcon = (jenis: string, status: string) => {
   }
 
   const s = (status || '').toLowerCase();
-  if (s === 'diterima' || s === 'disetujui' || s === 'selesai' || s === 'sp03' || s === 'approved') {
+  if (s === 'diterima' || s === 'diterima_awal' || s === 'disetujui' || s === 'selesai' || s === 'sp03' || s === 'approved') {
     color = '#22c55e';
   } 
   else if (s === 'ditolak' || s === 'rejected' || s === 'sp04') {
@@ -76,6 +77,18 @@ const plainText = (value: any): string => {
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char] || char));
+
+const getReportPhotoUrls = (report: any): string[] => {
+  const paths = collectReportPhotos(report);
+  const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1';
+  const apiOrigin = configuredApiUrl.replace(/\/api(?:\/v\d+)?\/?$/, '').replace(/\/$/, '');
+
+  return [...new Set(paths)].map((path) => {
+    if (/^(https?:|data:|blob:)/i.test(path)) return path;
+    const normalizedPath = path.replace(/^\/+/, '');
+    return `${apiOrigin}/${normalizedPath.startsWith('storage/') ? normalizedPath : `storage/${normalizedPath}`}`;
+  });
+};
 
 function indicatorPointToLayer(key: IndicatorKey, _feature: any, latlng: L.LatLng) {
   const color = indicatorMeta[key].color;
@@ -217,6 +230,7 @@ function RadiusMapClickHandler({ onSelect }: { onSelect: (latlng: {lat: number, 
 interface PetaProps {
   role: 'warga' | 'petugas' | 'admin';
   targetLocation?: [number, number] | null;
+  showTargetMarker?: boolean;
   loading?: boolean;
   laporanList?: any[];
   onMarkerClick?: (laporan: any) => void;
@@ -225,7 +239,7 @@ interface PetaProps {
 }
 
 export default function PetaInteraktif({
-  role, targetLocation, loading, laporanList = [], onMarkerClick, onMapClick, isModeLapor = false
+  role, targetLocation, showTargetMarker = true, loading, laporanList = [], onMarkerClick, onMapClick, isModeLapor = false
 }: PetaProps) {
   const [geoKecamatan, setGeoKecamatan] = useState<any>(null)
   const [geoDesa, setGeoDesa] = useState<any>(null)
@@ -243,6 +257,8 @@ export default function PetaInteraktif({
 
   const [mapType, setMapType] = useState<'osm' | 'satelit' | 'raster'>('osm')
   const [isPanelOpen, setIsPanelOpen] = useState(true)
+  const [isReportLegendExpanded, setIsReportLegendExpanded] = useState(true)
+  const [expandedReportLegend, setExpandedReportLegend] = useState<string | null>(null)
   
   const [selectedKec, setSelectedKec] = useState<string | null>(null)
   const [selectedWilayah, setSelectedWilayah] = useState<{ tipe: 'Kecamatan' | 'Desa'; nama: string; luasMeter: number } | null>(null)
@@ -251,13 +267,22 @@ export default function PetaInteraktif({
   const [isRadiusActive, setIsRadiusActive] = useState(false)
   const [radiusCenter, setRadiusCenter] = useState<[number, number] | null>(null)
   const [nearbyLaporan, setNearbyLaporan] = useState<any[]>([])
+  const [radiusKm, setRadiusKm] = useState(5)
+  const [analysisFilters, setAnalysisFilters] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
   const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null)
+
+  useEffect(() => {
+    if (!selectedLaporan || !Array.isArray(laporanList)) return;
+    const latest = laporanList.find((report: any) => String(report.id) === String(selectedLaporan.id)
+      && report.jenis_laporan === selectedLaporan.jenis_laporan);
+    if (latest) setSelectedLaporan(latest);
+  }, [laporanList])
 
   const [filterJenis, setFilterJenis] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
   const hideLayerPanel = isModeLapor;
-  const RADIUS_METERS = 5000
+  const RADIUS_METERS = radiusKm * 1000
 
   useEffect(() => {
     if (!hideLayerPanel) {
@@ -365,12 +390,23 @@ export default function PetaInteraktif({
 
   // ✅ FUNGSI BARU: Deteksi cerdas untuk semua kemungkinan nama properti dari API
   const getJenisLaporan = (laporan: any): 'kekeringan' | 'geolistrik' | 'droping' => {
-    const raw = laporan.jenis_laporan || laporan.titik_laporan || laporan.jenis || laporan.tipe || laporan.kategori || '';
-    const text = String(raw).toLowerCase().trim();
+    const raw = [laporan.jenis_laporan, laporan.titik_laporan, laporan.jenis, laporan.tipe, laporan.kategori, laporan.jenis_pengajuan]
+      .filter((value) => typeof value === 'string' && value.trim())
+      .join(' ').toLowerCase().trim();
 
-    if (text.includes('drop') || text.includes('air')) return 'droping';
-    if (text.includes('geo') || text.includes('listrik')) return 'geolistrik';
-    return 'kekeringan'; // Fallback
+    if (raw.includes('geo') || raw.includes('listrik')) return 'geolistrik';
+    if (raw.includes('drop')) return 'droping';
+    if (raw.includes('kering')) return 'kekeringan';
+    // Data lama dari layer laporan kekeringan kadang belum memiliki properti jenis.
+    return 'kekeringan';
+  }
+  const getJenisLaporanLabel = (laporan: any) => {
+    const labels = {
+      kekeringan: 'Kekeringan',
+      geolistrik: 'Geolistrik',
+      droping: 'Dropping Air',
+    };
+    return labels[getJenisLaporan(laporan)];
   }
 
   const safeLaporanList = Array.isArray(laporanList) ? laporanList : [];
@@ -382,6 +418,18 @@ export default function PetaInteraktif({
       return filterJenis[jenis];
     })
   }, [safeLaporanList, filterJenis])
+
+  const laporanMarkerGroups = useMemo(() => {
+    const groups = new Map<string, any[]>();
+    filteredLaporan.forEach((report) => {
+      let coords = report.koordinat;
+      if (coords && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2 || !Number.isFinite(Number(coords[0])) || !Number.isFinite(Number(coords[1]))) return;
+      const key = `${Number(coords[1]).toFixed(5)},${Number(coords[0]).toFixed(5)}`;
+      groups.set(key, [...(groups.get(key) || []), report]);
+    });
+    return Array.from(groups, ([key, reports]) => ({ key, reports }));
+  }, [filteredLaporan]);
 
   // ✅ HITUNG JUMLAH MENGGUNAKAN FUNGSI BARU
   const countByJenis = {
@@ -405,10 +453,10 @@ export default function PetaInteraktif({
       if (coordinates && !Array.isArray(coordinates) && coordinates.coordinates) coordinates = coordinates.coordinates;
       if (!Array.isArray(coordinates) || coordinates.length < 2) return;
       const distance = getDistance(radiusCenter[0], radiusCenter[1], Number(coordinates[1]), Number(coordinates[0]));
-      if (distance <= RADIUS_METERS) counts[getJenisLaporan(report)] += 1;
+      if (distance <= RADIUS_METERS && analysisFilters[getJenisLaporan(report)]) counts[getJenisLaporan(report)] += 1;
     });
     return counts;
-  }, [safeLaporanList, radiusCenter]);
+  }, [safeLaporanList, radiusCenter, radiusKm, analysisFilters]);
 
   const radiusIndicatorCounts = useMemo(() => {
     const summary = Object.fromEntries((Object.keys(indicatorMeta) as IndicatorKey[]).map((key) => [key, { count: 0, nearestKm: null as number | null }])) as Record<IndicatorKey, { count: number; nearestKm: number | null }>;
@@ -422,11 +470,11 @@ export default function PetaInteraktif({
         const distanceKm = getDistance(radiusCenter[0], radiusCenter[1], Number(coordinates[1]), Number(coordinates[0])) / 1000;
         const current = summary[key];
         if (current.nearestKm == null || distanceKm < current.nearestKm) current.nearestKm = distanceKm;
-        if (distanceKm <= RADIUS_METERS / 1000) current.count += 1;
+        if (distanceKm <= radiusKm) current.count += 1;
       });
     });
     return summary;
-  }, [indicatorLayers, radiusCenter]);
+  }, [indicatorLayers, radiusCenter, radiusKm]);
 
   const handleToggleRadius = () => {
     if (isRadiusActive) {
@@ -452,7 +500,8 @@ export default function PetaInteraktif({
   const handleRadiusSelect = (latlng: {lat: number, lng: number}) => {
     if (!isRadiusActive) return
     setRadiusCenter([latlng.lat, latlng.lng])
-    const found = filteredLaporan.filter((laporan) => {
+    const found = safeLaporanList.filter((laporan) => {
+      if (!analysisFilters[getJenisLaporan(laporan)]) return false;
       let coords = laporan.koordinat
       if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates
       if (!Array.isArray(coords) || coords.length < 2) return false
@@ -463,7 +512,8 @@ export default function PetaInteraktif({
 
   useEffect(() => {
     if (isRadiusActive && radiusCenter) {
-      const found = filteredLaporan.filter((laporan) => {
+      const found = safeLaporanList.filter((laporan) => {
+        if (!analysisFilters[getJenisLaporan(laporan)]) return false;
         let coords = laporan.koordinat
         if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates
         if (!Array.isArray(coords) || coords.length < 2) return false
@@ -471,11 +521,17 @@ export default function PetaInteraktif({
       })
       setNearbyLaporan(found)
     }
-  }, [filterJenis, radiusCenter, isRadiusActive, filteredLaporan])
+  }, [analysisFilters, radiusKm, radiusCenter, isRadiusActive, safeLaporanList])
 
   const toggleFilter = (titik: 'kekeringan' | 'geolistrik' | 'droping') => {
     setFilterJenis(prev => ({ ...prev, [titik]: !prev[titik] }))
   }
+
+  const reportLegendItems = [
+    { key: 'kekeringan' as const, label: 'Kekeringan', count: countByJenis.kekeringan, Icon: AlertTriangle, shape: '4px', explanation: 'Menandai lokasi warga melaporkan kekeringan.' },
+    { key: 'geolistrik' as const, label: 'Geolistrik', count: countByJenis.geolistrik, Icon: Zap, shape: '4px', explanation: 'Menandai lokasi laporan geolistrik yang diajukan warga.' },
+    { key: 'droping' as const, label: 'Dropping Air', count: countByJenis.droping, Icon: Droplets, shape: '50% 50% 50% 0', explanation: 'Menandai lokasi permintaan atau penyaluran air bersih.' },
+  ];
 
   const toggleIndicator = (key: IndicatorKey) => {
     setShowIndicators((current) => ({ ...current, [key]: !current[key] }));
@@ -487,9 +543,16 @@ export default function PetaInteraktif({
     
     if (s === 'sp01' || s === 'menunggu' || s === 'pending') return { text: 'Menunggu Verifikasi', color: '#d97706' };
     if (s === 'sp02' || s === 'diproses' || s === 'proses') return { text: 'Sedang Diproses', color: '#2563eb' };
-    if (s === 'sp03' || s === 'disetujui' || s === 'diterima' || s === 'selesai' || s === 'approved') return { text: 'Disetujui / Selesai', color: '#16a34a' };
+    if (s === 'sp03' || s === 'disetujui' || s === 'diterima' || s === 'diterima_awal' || s === 'selesai' || s === 'approved') return { text: 'Disetujui / Selesai', color: '#16a34a' };
     if (s === 'sp04' || s === 'ditolak' || s === 'rejected') return { text: 'Ditolak', color: '#dc2626' };
     return { text: statusRaw.toUpperCase(), color: '#4b5563' };
+  };
+
+  const getReportStatus = (report: any) => {
+    const latestFeedback = Array.isArray(report?.feedbacks)
+      ? report.feedbacks[report.feedbacks.length - 1]
+      : report?.feedback_terakhir ?? report?.latest_feedback ?? report?.feedback;
+    return String(latestFeedback?.status_efektif || latestFeedback?.status_pengaduan || latestFeedback?.status || latestFeedback?.jenis_feedback || report?.status_efektif || report?.status_pengaduan || report?.status || '');
   };
 
   const getSumberPelapor = (laporan: any): string => {
@@ -529,9 +592,9 @@ export default function PetaInteraktif({
     // avoid Date parsing shifting it to 07.00 WIB.
     if (dateOnly) {
       const [, year, month, day] = dateOnly;
-      return new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('id-ID', {
+      return `${new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('id-ID', {
         day: 'numeric', month: 'long', year: 'numeric',
-      });
+      })} · jam belum tersedia di data laporan`;
     }
 
     const parsed = new Date(value);
@@ -590,11 +653,17 @@ export default function PetaInteraktif({
         }
         .modal-overlay.open { opacity: 1; pointer-events: auto; }
         .modal-content {
-          background: white; border-radius: 12px; width: 90%; max-width: 500px; max-height: 90vh;
+          background: white; border-radius: 12px; width: min(94vw, 860px); max-width: 860px; max-height: 88vh;
           box-shadow: 0 10px 25px rgba(0,0,0,0.2); overflow: hidden; display: flex; flex-direction: column;
           transform: translateY(20px); transition: transform 0.2s ease-in-out;
         }
         .modal-overlay.open .modal-content { transform: translateY(0); }
+        @media (max-width: 640px) {
+          .modal-content { width: calc(100vw - 24px); max-height: 92vh; }
+          .report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+          .report-details-grid { grid-template-columns: 1fr !important; }
+          .report-full-row { grid-column: auto !important; }
+        }
       `}</style>
 
       <MapContainer
@@ -695,7 +764,24 @@ export default function PetaInteraktif({
         )}
 
         <Pane name="laporan-pane" style={{ zIndex: 500 }}>
-          {filteredLaporan.map((laporan, index) => {
+          {laporanMarkerGroups.map(({ key, reports }) => {
+            if (role === 'admin' && reports.length > 1) {
+              let coords = reports[0].koordinat;
+              if (coords && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates;
+              const firstReport = reports[0];
+              const icon = firstReport.is_tugas_petugas ? surveyIcon : createCustomIcon(getJenisLaporan(firstReport), getReportStatus(firstReport));
+              return <Marker key={key} position={[Number(coords[1]), Number(coords[0])]} icon={icon}>
+                <Popup>
+                  <div style={{ minWidth: 190, maxWidth: 280, display: 'grid', gap: 6 }}>
+                    <strong>Daftar laporan pada titik ini</strong>
+                    {reports.map((report: any, index: number) => <button key={`${report.jenis_laporan}-${report.id}-${index}`} type="button" onClick={() => handleMarkerClickInternal(report)} style={{ padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: 7, background: '#fff', color: '#334155', textAlign: 'left', cursor: 'pointer', fontSize: 11 }}>
+                      {report.alamat_lokasi?.split(',')[0] || report.nama_desa || `Laporan #${report.id}`}
+                    </button>)}
+                  </div>
+                </Popup>
+              </Marker>;
+            }
+            const laporan = reports[0];
             let coords = laporan.koordinat;
             if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates;
             if (!Array.isArray(coords) || coords.length < 2) return null;
@@ -704,15 +790,16 @@ export default function PetaInteraktif({
             const lng = coords[0]; 
             if (isNaN(lat) || isNaN(lng)) return null;
 
-            const statusRaw = laporan.status_efektif || laporan.status_pengaduan || '';
+            const statusRaw = getReportStatus(laporan);
             
             // ✅ GUNAKAN FUNGSI BARU UNTUK ICON
             const jenisLaporan = getJenisLaporan(laporan);
             
             return (
               <Marker 
-                key={laporan.id || index} 
+                key={`${laporan.jenis_laporan}-${laporan.id || key}`}
                 position={[lat, lng]} 
+                zIndexOffset={laporan.is_tugas_petugas ? 1500 : 0}
                 icon={laporan.is_tugas_petugas ? surveyIcon : createCustomIcon(jenisLaporan, statusRaw)}
                 eventHandlers={{
                   click: () => handleMarkerClickInternal(laporan)
@@ -723,7 +810,7 @@ export default function PetaInteraktif({
         </Pane>
 
         <Pane name="marker-pane" style={{ zIndex: 600 }}>
-          {targetLocation && (
+          {targetLocation && showTargetMarker && (
             <Marker position={targetLocation} icon={surveyIcon}>
               <Popup>
                 <div style={{ fontFamily: 'sans-serif', padding: '4px' }}>
@@ -763,69 +850,78 @@ export default function PetaInteraktif({
           {selectedLaporan && (
             <>
               <div style={{ padding: '16px 20px', borderBottom: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
-                <h3 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>Detail Laporan</h3>
+                <h3 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>Detail Pengajuan</h3>
                 <button type="button" aria-label="Tutup detail laporan" title="Tutup detail" onClick={closeModal} style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, background: '#fee2e2', border: '1px solid #fecaca', borderRadius: 9, cursor: 'pointer', color: '#b91c1c', padding: 0, flexShrink: 0 }}>
                   <X size={20} />
                 </button>
               </div>
               
-              <div style={{ padding: '20px', overflowY: 'auto', flex: 1 }}>
-                {selectedLaporan.foto ? (
-                  <div style={{ marginBottom: '20px', borderRadius: '8px', overflow: 'hidden', border: '1px solid #e2e8f0' }}>
-                    <img src={selectedLaporan.foto} alt="Foto Laporan" style={{ width: '100%', height: 'auto', maxHeight: '250px', objectFit: 'cover', display: 'block' }} />
+              <div style={{ padding: '18px 24px', overflowY: 'auto', flex: 1 }}>
+                {getReportPhotoUrls(selectedLaporan).length > 0 ? (
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 14, overflowX: 'auto' }}>
+                    {getReportPhotoUrls(selectedLaporan).map((url, index) => (
+                      <img key={`${url}-${index}`} src={url} alt={`Foto laporan ${index + 1}`} loading="lazy" style={{ flex: '0 0 auto', width: 160, height: 116, objectFit: 'cover', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f1f5f9' }} />
+                    ))}
                   </div>
                 ) : (
-                  <div style={{ marginBottom: '20px', padding: '20px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', textAlign: 'center', color: '#94a3b8' }}>
-                    <ImageIcon size={32} style={{ margin: '0 auto 8px', opacity: 0.5 }} />
-                    <div style={{ fontSize: '13px' }}>Tidak ada foto terlampir</div>
+                  <div style={{ marginBottom: '14px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', textAlign: 'center', color: '#94a3b8' }}>
+                    <ImageIcon size={24} style={{ margin: '0 auto 4px', opacity: 0.5 }} />
+                    <div style={{ fontSize: '12px' }}>{role === 'warga' ? 'Foto belum tersedia pada data publik laporan ini.' : 'Tidak ada foto terlampir'}</div>
                   </div>
                 )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
+                <div className="report-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px', marginBottom: '14px' }}>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>ID Laporan</div>
-                    <div style={{ fontWeight: 600, color: '#0f172a' }}>#{selectedLaporan.id}</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Nomor Tiket</div>
+                    <div style={{ fontWeight: 600, color: '#0f172a', overflowWrap: 'anywhere' }}>#{selectedLaporan.id}</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Jenis</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Jenis Pengajuan</div>
                     <div style={{ display: 'inline-block', padding: '4px 10px', borderRadius: '16px', fontSize: '12px', fontWeight: 600, background: '#e2e8f0', color: '#334155', textTransform: 'capitalize' }}>
-                      {selectedLaporan.jenis_laporan || selectedLaporan.titik_laporan || '-'}
+                      {getJenisLaporanLabel(selectedLaporan)}
                     </div>
                   </div>
-                </div>
-
-                <div style={{ marginBottom: '20px' }}>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Status</div>
+                  <div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Tanggal pengajuan</div>
+                    <div style={{ fontWeight: 500, color: '#1e293b' }}>
+                      {formatTanggalLaporan(
+                        [selectedLaporan.created_at, selectedLaporan.tanggal_pelaporan, selectedLaporan.waktu_penginputan, selectedLaporan.tanggal]
+                          .find((value) => typeof value === 'string' && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(value))
+                        || selectedLaporan.created_at || selectedLaporan.tanggal_pelaporan || selectedLaporan.waktu_penginputan || selectedLaporan.tanggal
+                      )}
+                    </div>
+                  </div>
                   {(() => {
-                    const info = getStatusInfo(selectedLaporan.status_efektif || selectedLaporan.status_pengaduan);
+                    const info = getStatusInfo(getReportStatus(selectedLaporan));
                     return (
-                      <span style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '12px', fontSize: '13px', fontWeight: 600, background: `${info.color}20`, color: info.color, border: `1px solid ${info.color}40` }}>
-                        {info.text}
-                      </span>
+                      <div>
+                        <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Status laporan</div>
+                        <span style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '12px', fontSize: '13px', fontWeight: 600, background: `${info.color}20`, color: info.color, border: `1px solid ${info.color}40` }}>{info.text}</span>
+                      </div>
                     );
                   })()}
                 </div>
 
-                <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '16px 0' }} />
+                <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
-                <div style={{ display: 'grid', gap: '12px' }}>
+                <div className="report-details-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px 20px' }}>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Dikirim oleh</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Hak Akses</div>
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>{getSumberPelapor(selectedLaporan)}</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Pelapor</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Nama pemohon</div>
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>{selectedLaporan.nama_pelapor || selectedLaporan.namaPelapor || '-'}</div>
                   </div>
-                  <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Deskripsi laporan</div>
+                  <div className="report-full-row" style={{ gridColumn: '1 / -1' }}>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Keterangan Pengajuan</div>
                     <div style={{ color: '#334155', background: '#f8fafc', padding: '10px', borderRadius: '6px', fontSize: '13px', lineHeight: 1.6, border: '1px solid #e2e8f0', whiteSpace: 'pre-wrap' }}>
                       {selectedLaporan.deskripsi || selectedLaporan.keterangan || selectedLaporan.uraian || 'Tidak ada deskripsi laporan.'}
                     </div>
                   </div>
                   {(selectedLaporan.alamat_lokasi || selectedLaporan.alamat) && (
                     <div>
-                      <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Alamat lokasi</div>
+                      <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Alamat</div>
                       <div style={{ fontWeight: 500, color: '#1e293b' }}>{selectedLaporan.alamat_lokasi || selectedLaporan.alamat}</div>
                     </div>
                   )}
@@ -833,20 +929,6 @@ export default function PetaInteraktif({
                     <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Desa</div>
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>{selectedLaporan.nama_desa || (typeof selectedLaporan.desa === 'object' ? selectedLaporan.desa?.nama_desa || selectedLaporan.desa?.nama : selectedLaporan.desa) || '-'}</div>
                   </div>
-                  <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Tanggal Lapor</div>
-                    <div style={{ fontWeight: 500, color: '#1e293b' }}>
-                      {formatTanggalLaporan(selectedLaporan.created_at || selectedLaporan.tanggal_pelaporan || selectedLaporan.tanggal)}
-                    </div>
-                  </div>
-                  {selectedLaporan.keterangan && (
-                    <div>
-                      <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Keterangan</div>
-                      <div style={{ fontStyle: 'italic', color: '#334155', background: '#f8fafc', padding: '10px', borderRadius: '6px', fontSize: '13px', border: '1px solid #e2e8f0' }}>
-                        "{selectedLaporan.keterangan}"
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -873,19 +955,39 @@ export default function PetaInteraktif({
             </div>
           ) : (
             <>
+              <label style={{ display: 'grid', gap: 4, marginBottom: 9, color: '#475569', fontSize: 11, fontWeight: 600 }}>
+                Radius analisis
+                <select value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))} style={{ width: '100%', padding: '7px 8px', border: '1px solid #cbd5e1', borderRadius: 6, background: 'white', color: '#0f172a' }}>
+                  {[1, 2, 3, 4, 5].map((km) => <option key={km} value={km}>{km} km</option>)}
+                </select>
+              </label>
+              <div style={{ marginBottom: 9, padding: '9px 10px', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                <div style={{ marginBottom: 6, color: '#0f172a', fontSize: 11, fontWeight: 700 }}>Jenis pengajuan yang dihitung</div>
+                {([
+                  ['kekeringan', 'Kekeringan'],
+                  ['geolistrik', 'Geolistrik'],
+                  ['droping', 'Dropping Air'],
+                ] as const).map(([key, label]) => (
+                  <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '3px 0', color: '#475569', fontSize: 11, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={analysisFilters[key]} onChange={() => setAnalysisFilters((current) => ({ ...current, [key]: !current[key] }))} />
+                    {label}
+                  </label>
+                ))}
+              </div>
               <p style={{ margin: '0 0 8px', color: '#666', fontSize: 12 }}>Pusat: {radiusCenter[0].toFixed(4)}, {radiusCenter[1].toFixed(4)}</p>
               <div style={{ marginBottom: 9, padding: '10px', border: '1px solid #e2e8f0', borderRadius: 8, background: '#f8fafc' }}>
-                <div style={{ marginBottom: 7, color: '#0f172a', fontSize: 11, fontWeight: 750 }}>Ringkasan indikator · radius 5 km</div>
+                <div style={{ marginBottom: 7, color: '#0f172a', fontSize: 11, fontWeight: 750 }}>Ringkasan indikator · radius {radiusKm} km</div>
                 <div style={{ display: 'grid', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Laporan kekeringan</span><strong>{radiusReportCounts.kekeringan}</strong></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Permohonan dropping</span><strong>{radiusReportCounts.droping}</strong></div>
+                  {analysisFilters.kekeringan && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Kekeringan</span><strong>{radiusReportCounts.kekeringan}</strong></div>}
+                  {analysisFilters.geolistrik && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Laporan geolistrik</span><strong>{radiusReportCounts.geolistrik}</strong></div>}
+                  {analysisFilters.droping && <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Dropping Air</span><strong>{radiusReportCounts.droping}</strong></div>}
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Mata air</span><strong>{radiusIndicatorCounts.mataAir.count}{radiusIndicatorCounts.mataAir.nearestKm != null ? ` · terdekat ${radiusIndicatorCounts.mataAir.nearestKm.toFixed(1)} km` : ''}</strong></div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: '#475569', fontSize: 11 }}><span>Embung</span><strong>{radiusIndicatorCounts.embung.count}{radiusIndicatorCounts.embung.nearestKm != null ? ` · terdekat ${radiusIndicatorCounts.embung.nearestKm.toFixed(1)} km` : ''}</strong></div>
                 </div>
                 <p style={{ margin: '8px 0 0', color: '#94a3b8', fontSize: 9, lineHeight: 1.4 }}>Jumlah dihitung dari titik dalam radius; jarak terdekat memakai lokasi sumber air pada layer.</p>
               </div>
               <div style={{ background: nearbyLaporan.length > 0 ? '#dcfce7' : '#fef3c7', color: nearbyLaporan.length > 0 ? '#166534' : '#92400e', padding: '8px 12px', borderRadius: 6, fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
-                {nearbyLaporan.length > 0 ? `📍 ${nearbyLaporan.length} laporan ditemukan` : '⚠️ Tidak ada laporan dalam radius 5km'}
+                {nearbyLaporan.length > 0 ? `📍 ${nearbyLaporan.length} laporan ditemukan` : `⚠️ Tidak ada laporan dalam radius ${radiusKm} km`}
               </div>
               {nearbyLaporan.length > 0 && (
                 <div style={{ maxHeight: 200, overflowY: 'auto' }}>
@@ -896,7 +998,7 @@ export default function PetaInteraktif({
                     const dist = getDistance(radiusCenter[0], radiusCenter[1], lat, lng)
                     return (
                       <div key={l.id || i} style={{ padding: '6px 8px', borderBottom: '1px solid #f0f0f0', fontSize: 11, cursor: 'pointer' }} onClick={() => handleMarkerClickInternal(l)}>
-                        <div style={{ fontWeight: 600, color: '#333' }}>{l.titik_laporan || 'kekeringan'} - {(dist / 1000).toFixed(2)} km</div>
+                        <div style={{ fontWeight: 600, color: '#333' }}>{getJenisLaporanLabel(l)} - {(dist / 1000).toFixed(2)} km</div>
                         <div style={{ color: '#888', fontSize: 10 }}>{l.nama_pelapor || l.namaPelapor || 'Tanpa Nama'}</div>
                       </div>
                     )
@@ -918,67 +1020,14 @@ export default function PetaInteraktif({
       {!hideLayerPanel && isPanelOpen && (
         <div style={{ position: 'absolute', top: 148, right: 20, zIndex: 1000, background: 'white', borderRadius: 10, padding: '16px', boxShadow: '0 4px 15px rgba(0,0,0,0.15)', fontSize: 13, width: 260, maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', animation: 'fadeIn 0.2s ease-in-out' }}>
           
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}> Legenda Peta</div>
-            
-            <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>Keterangan Status Warna:</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, background: '#f59e0b', borderRadius: '50%', border: '1px solid #fff', boxShadow: '0 0 2px #ccc' }}></span>
-                <span style={{ fontSize: 12 }}>Menunggu Konfirmasi</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, background: '#22c55e', borderRadius: '50%', border: '1px solid #fff', boxShadow: '0 0 2px #ccc' }}></span>
-                <span style={{ fontSize: 12 }}>Disetujui (ACC)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, background: '#ef4444', borderRadius: '50%', border: '1px solid #fff', boxShadow: '0 0 2px #ccc' }}></span>
-                <span style={{ fontSize: 12 }}>Ditolak</span>
-              </div>
-            </div>
 
-            <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>Keterangan Jenis Ikon:</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 20, height: 20, background: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid white', borderRadius: 4, transform: 'rotate(45deg)' }}>
-                  <div style={{ transform: 'rotate(-45deg)', color: 'white', fontSize: 10, fontWeight: 'bold' }}>⚠</div>
-                </div>
-                <span style={{ fontSize: 12 }}>Kekeringan</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 20, height: 20, background: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid white', borderRadius: 4, transform: 'rotate(45deg)' }}>
-                  <div style={{ transform: 'rotate(-45deg)', color: 'white', fontSize: 10, fontWeight: 'bold' }}>⚡</div>
-                </div>
-                <span style={{ fontSize: 12 }}>Geolistrik</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 20, height: 20, background: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid white', borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)' }}>
-                  <div style={{ transform: 'rotate(45deg)', color: 'white', fontSize: 10, fontWeight: 'bold' }}>💧</div>
-                </div>
-                <span style={{ fontSize: 12 }}>Dropping Air</span>
-              </div>
-            </div>
-          </div>
-
-          <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
-
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><MapIcon size={16} /> Peta Dasar</div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'osm'} onChange={() => setMapType('osm')} />OSM Jalan Raya</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'raster'} onChange={() => setMapType('raster')} />Raster (CartoDB)</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'satelit'} onChange={() => setMapType('satelit')} />OSM Citra Satelit</label>
-          </div>
-
-          <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontWeight: 700, marginBottom: 8, color: '#000000', display: 'flex', alignItems: 'center', gap: 6 }}> Batas Administratif</div>
-            <div style={{ fontWeight: 700, marginBottom: 8, color: '#000000', display: 'flex', alignItems: 'center', gap: 6 }}><Layers size={16} /> Layer Wilayah</div>
-            
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, cursor: 'pointer', borderBottom: '1px dashed #eee', paddingBottom: 8 }}>
               <input type="checkbox" checked={showKabupaten} onChange={() => setShowKabupaten(!showKabupaten)} />
               <span style={{ width: 20, height: 0, borderBottom: `3px solid ${isSatellite ? '#FF8A24' : '#292524'}`, display: 'inline-block', boxShadow: '0 1px 0 #fff' }}></span>
-              <span style={{ fontWeight: 600 }}>Garis Batas Kabupaten</span>
+              <span style={{ fontWeight: 600 }}>Batas Kabupaten</span>
             </label>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}>
@@ -996,45 +1045,56 @@ export default function PetaInteraktif({
           <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
           <div style={{ marginBottom: 16 }}>
-            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><AlertTriangle size={16} /> Titik Pelaporan</div>
-            <div style={{ fontSize: 11, color: '#888', marginBottom: 8 }}>Pilih jenis Titik yang ditampilkan</div>
+            <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><MapIcon size={16} /> Peta Dasar</div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'osm'} onChange={() => setMapType('osm')} />OSM Jalan Raya</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'raster'} onChange={() => setMapType('raster')} />Raster (CartoDB)</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'satelit'} onChange={() => setMapType('satelit')} />OSM Citra Satelit</label>
+          </div>
 
-            <div className={`filter-row ${filterJenis.kekeringan ? 'active' : ''}`} onClick={() => toggleFilter('kekeringan')}>
-              <input type="checkbox" checked={filterJenis.kekeringan} onChange={() => toggleFilter('kekeringan')} onClick={(e) => e.stopPropagation()} style={{ cursor: 'pointer' }} />
-              <div style={{ width: 24, height: 24, background: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white', borderRadius: 4, transform: 'rotate(45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', flexShrink: 0 }}>
-                <div style={{ transform: 'rotate(-45deg)', color: 'white', fontWeight: 'bold', fontSize: 12 }}>⚠</div>
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, color: filterJenis.kekeringan ? '#111' : '#9ca3af' }}>Kekeringan</div>
-                <div style={{ fontSize: 10, color: '#888' }}>{countByJenis.kekeringan} laporan</div>
-              </div>
-            </div>
+          <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
 
-            <div className={`filter-row ${filterJenis.geolistrik ? 'active' : ''}`} onClick={() => toggleFilter('geolistrik')}>
-              <input type="checkbox" checked={filterJenis.geolistrik} onChange={() => toggleFilter('geolistrik')} onClick={(e) => e.stopPropagation()} style={{ cursor: 'pointer' }} />
-              <div style={{ width: 24, height: 24, background: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white', borderRadius: 4, transform: 'rotate(45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', flexShrink: 0 }}>
-                <div style={{ transform: 'rotate(-45deg)', color: 'white', fontWeight: 'bold', fontSize: 12 }}>⚡</div>
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, color: filterJenis.geolistrik ? '#111' : '#9ca3af' }}>Geolistrik</div>
-                <div style={{ fontSize: 10, color: '#888' }}>{countByJenis.geolistrik} laporan</div>
-              </div>
-            </div>
+          <div style={{ marginBottom: 16 }}>
+            <button type="button" aria-expanded={isReportLegendExpanded} onClick={() => setIsReportLegendExpanded((expanded) => !expanded)} style={{ width: '100%', fontWeight: 700, marginBottom: isReportLegendExpanded ? 8 : 0, color: '#333', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', font: 'inherit' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><AlertTriangle size={16} /> Titik Pelaporan</span>
+              <ChevronDown size={16} style={{ transition: 'transform 0.2s', transform: isReportLegendExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+            </button>
+            {isReportLegendExpanded && <>
+            <div style={{ fontSize: 11, color: '#888', marginBottom: 8 }}>Centang untuk menampilkan titik. Tekan nama jenis pengajuan untuk melihat arti ikon dan warna.</div>
 
-            <div className={`filter-row ${filterJenis.droping ? 'active' : ''}`} onClick={() => toggleFilter('droping')}>
-              <input type="checkbox" checked={filterJenis.droping} onChange={() => toggleFilter('droping')} onClick={(e) => e.stopPropagation()} style={{ cursor: 'pointer' }} />
-              <div style={{ width: 24, height: 24, background: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid white', borderRadius: '50% 50% 50% 0', transform: 'rotate(-45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)', flexShrink: 0 }}>
-                <div style={{ transform: 'rotate(45deg)', color: 'white', fontWeight: 'bold', fontSize: 10 }}>💧</div>
+            {reportLegendItems.map((item) => (
+              <div key={item.key} style={{ marginBottom: 6 }}>
+                <div className={`filter-row ${filterJenis[item.key] ? 'active' : ''}`} style={{ padding: '8px 7px' }}>
+                  <input type="checkbox" aria-label={`Tampilkan ${item.label}`} checked={filterJenis[item.key]} onChange={() => toggleFilter(item.key)} style={{ cursor: 'pointer' }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <button type="button" onClick={() => setExpandedReportLegend((current) => current === item.key ? null : item.key)} aria-expanded={expandedReportLegend === item.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: 0, border: 0, background: 'transparent', textAlign: 'left', color: '#111', cursor: 'pointer', font: 'inherit', fontWeight: 650 }}>
+                      <span>{item.label}</span><ChevronDown size={14} aria-hidden="true" style={{ color: '#64748b', transition: 'transform 0.2s', transform: expandedReportLegend === item.key ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+                    </button>
+                    <div style={{ fontSize: 10, color: '#888' }}>{item.count} laporan</div>
+                  </div>
+                </div>
+                {expandedReportLegend === item.key && (
+                  <div style={{ margin: '2px 6px 8px 31px', padding: '9px', borderRadius: 7, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 8 }}>
+                      <div style={{ width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: '#f59e0b', border: '2px solid white', borderRadius: item.shape, transform: item.key === 'droping' ? 'rotate(-45deg)' : 'rotate(45deg)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }}>
+                        <span style={{ color: 'white', fontWeight: 700, fontSize: 12, transform: item.key === 'droping' ? 'rotate(45deg)' : 'rotate(-45deg)' }}><item.Icon size={13} strokeWidth={2.8} style={{ color: 'white', transform: item.key === 'droping' ? 'rotate(45deg)' : 'rotate(-45deg)' }} /></span>
+                      </div>
+                      <span style={{ color: '#475569', fontSize: 11, lineHeight: 1.4 }}>{item.explanation}</span>
+                    </div>
+                    <div style={{ color: '#64748b', fontSize: 10, fontWeight: 650, marginBottom: 5 }}>Warna menunjukkan status pengajuan:</div>
+                    <div style={{ display: 'grid', gap: 4, color: '#475569', fontSize: 10 }}>
+                      <span><i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: '#f59e0b', marginRight: 6 }} />Menunggu verifikasi</span>
+                      <span><i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: '#22c55e', marginRight: 6 }} />Disetujui atau selesai</span>
+                      <span><i style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: '#ef4444', marginRight: 6 }} />Ditolak</span>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, color: filterJenis.droping ? '#111' : '#9ca3af' }}>Dropping Air</div>
-                <div style={{ fontSize: 10, color: '#888' }}>{countByJenis.droping} laporan</div>
-              </div>
-            </div>
+            ))}
 
             <button onClick={() => setFilterJenis({ kekeringan: true, geolistrik: true, droping: true })} style={{ marginTop: 8, width: '100%', padding: '6px 10px', background: '#f3f4f6', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 11, color: '#374151', fontWeight: 600 }}>
               Tampilkan Semua
             </button>
+            </>}
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />

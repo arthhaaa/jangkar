@@ -12,14 +12,26 @@ export default function SuperadminPetaPage() {
   const [laporanList, setLaporanList] = useState<any[]>([]);
   useEffect(() => {
     let active = true;
-    fetch('/api/peta/laporan-daerah', { cache: 'no-store' })
-      .then(async (response) => {
+    const fetchReports = async () => {
+      try {
+        const response = await fetch('/api/peta/laporan-daerah', { cache: 'no-store' });
         if (!response.ok) throw new Error(`Gagal mengambil laporan peta (${response.status})`);
         const data = await response.json();
         if (active) setLaporanList(Array.isArray(data?.laporan) ? data.laporan : []);
-      })
-      .catch((error) => console.error('Gagal memuat laporan peta superadmin:', error));
-    return () => { active = false };
+      } catch (error) {
+        console.error('Gagal memuat laporan peta superadmin:', error);
+      }
+    };
+    void fetchReports();
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchReports();
+    }, 20000);
+    window.addEventListener('focus', fetchReports);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('focus', fetchReports);
+    };
   }, []);
 
   return (

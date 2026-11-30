@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import ImageUploadField from "@/components/ImageUploadField";
 import {
-  FileText, User, Phone, Clock, UploadCloud, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Droplets, CheckCircle2
+  FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Droplets, CheckCircle2
 } from "lucide-react";
 
 // Import Peta
@@ -188,7 +189,7 @@ export default function DroppingAirPage() {
     fd.append("lokasi[coordinates][0]", String(form.lokasi[1])); 
     fd.append("lokasi[coordinates][1]", String(form.lokasi[0])); 
 
-    fotos.forEach((f) => fd.append("fotos[]", f));
+    fotos.forEach((f) => fd.append("foto[]", f));
 
     setSubmitting(true);
     try {
@@ -362,13 +363,7 @@ export default function DroppingAirPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "8px", display: "block" }}>Dokumentasi Foto <span style={{ color: "#ef4444" }}>*</span></label>
-              <p style={{ fontSize: "12px", color: "#64748b", marginTop: "-4px", marginBottom: "8px" }}>Format: JPG, PNG, WebP (Maks. 10 MB)</p>
-              <input id="file-input" type="file" accept="image/*" multiple onChange={(e) => setFotos(Array.from(e.target.files ?? []))} style={{ display: "none" }} />
-              <label htmlFor="file-input" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", backgroundColor: "#f8fafc", border: "2px dashed #cbd5e1", borderRadius: "12px", padding: "16px", cursor: "pointer" }}>
-                <UploadCloud size={20} color="#2563eb" />
-                <span style={{ fontSize: "14px", fontWeight: 600, color: "#1e293b" }}>{fotos.length > 0 ? `${fotos.length} Foto Dipilih` : "Klik untuk upload foto"}</span>
-              </label>
+              <ImageUploadField files={fotos} onFilesChange={setFotos} />
             </div>
           </div>
 

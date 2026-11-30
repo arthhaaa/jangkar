@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 import { cookies } from 'next/headers';
+import { parsePointCoordinates, parseReportCoordinates } from '@/lib/geo-coordinates';
+import { extractReportRows } from '@/lib/report-rows';
 
 export async function GET(req: Request) {
   try {
@@ -28,11 +30,11 @@ export async function GET(req: Request) {
       }),
     ]);
     const layers = response.data?.data?.layers || {};
-    const reportsById = (apiResponse: any) => {
-      const payload = apiResponse?.data?.data ?? apiResponse?.data;
-      const reports = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
-      return new Map<string, any>(reports.map((item: any) => [String(item.id ?? item.id_laporan), item]));
-    };
+    const reportsById = (apiResponse: any) => new Map<string, any>(
+      extractReportRows(apiResponse)
+        .filter((item: any) => item?.id != null || item?.id_laporan != null)
+        .map((item: any) => [String(item.id ?? item.id_laporan), item]),
+    );
     const parseFeatures = (collection: any, jenis: string) => {
       if (!Array.isArray(collection?.features)) return [];
       return collection.features.flatMap((feature: any) => {
@@ -45,13 +47,26 @@ export async function GET(req: Request) {
     };
     const mergeReports = (features: any[], reports: Map<string, any>) => features.map((feature) => {
       const report = reports.get(String(feature.id ?? feature.id_laporan ?? feature.laporan_id));
-      return { ...report, ...feature, id: String(report?.id ?? report?.id_laporan ?? feature.id ?? feature.id_laporan ?? '') };
+      return {
+        ...feature,
+        ...report,
+        jenis_laporan: feature.jenis_laporan,
+        koordinat: feature.koordinat,
+        id: String(report?.id ?? report?.id_laporan ?? feature.id ?? feature.id_laporan ?? ''),
+      };
+    });
+
+    const geolistrikReports = extractReportRows(geolistrikResponse).flatMap((report: any) => {
+      const coordinates = parseReportCoordinates(report);
+      if (!coordinates) return [];
+      return [{ ...report, jenis_laporan: 'geolistrik', koordinat: coordinates }];
     });
 
     return NextResponse.json({
       kekeringan: mergeReports(parseFeatures(layers.kekeringan, 'kekeringan'), reportsById(kekeringanResponse)),
       droping: mergeReports(parseFeatures(layers.droping_air, 'droping'), reportsById(droppingResponse)),
-      geolistrik: mergeReports(parseFeatures(layers.titik_mata_air, 'geolistrik'), reportsById(geolistrikResponse)),
+      // Titik mata air adalah indikator sumber air, bukan laporan/pengajuan geolistrik.
+      geolistrik: geolistrikReports,
     });
   } catch (error: any) {
     console.error("Error fetching admin data:", error.response?.data || error.message);

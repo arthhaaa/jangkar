@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { CheckCircle2, Loader2, MapPin, UploadCloud, Users, X } from "lucide-react";
+import { CheckCircle2, Loader2, MapPin, Users, X } from "lucide-react";
+import DocumentUploadField from "@/components/DocumentUploadField";
+import { collectReportPhotos } from "@/lib/report-photos";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { ssr: false });
 
@@ -55,7 +57,6 @@ export default function AdminPengajuanDroppingPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -107,6 +108,7 @@ export default function AdminPengajuanDroppingPage() {
     const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://127.0.0.1:8000";
     return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
   };
+  const selectedReportPhotos = selectedLaporan ? collectReportPhotos(selectedLaporan) : [];
 
   const togglePetugas = (id: string) => {
     setSelectedPetugas((current) => {
@@ -205,11 +207,11 @@ export default function AdminPengajuanDroppingPage() {
             <div style={{ ...valueStyle, whiteSpace: "pre-wrap" }}>{selectedLaporan.deskripsi || "Tidak ada deskripsi."}</div>
           </section>
 
-          {Array.isArray(selectedLaporan.fotos) && selectedLaporan.fotos.length > 0 && (
+          {selectedReportPhotos.length > 0 && (
             <section style={sectionStyle}>
               <div style={labelStyle}>Dokumentasi</div>
               <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
-                {selectedLaporan.fotos.map((foto: any, index: number) => <img key={foto.id || index} src={getFotoUrl(foto.url_foto || foto.url)} alt="Dokumentasi pengajuan" style={{ width: 112, height: 88, objectFit: "cover", borderRadius: 8 }} />)}
+                {selectedReportPhotos.map((foto, index) => <img key={`${foto}-${index}`} src={getFotoUrl(foto)} alt="Dokumentasi pengajuan" style={{ width: 112, height: 88, objectFit: "cover", borderRadius: 8 }} />)}
               </div>
             </section>
           )}
@@ -241,11 +243,7 @@ export default function AdminPengajuanDroppingPage() {
               </section>
 
               <section style={sectionStyle}>
-                <div style={{ ...labelStyle, marginBottom: 6 }}>Surat tugas <span style={{ color: "#dc2626" }}>*</span></div>
-                <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={(event) => setFileSurat(event.target.files?.[0] || null)} style={{ display: "none" }} />
-                <button type="button" onClick={() => fileInputRef.current?.click()} style={{ width: "100%", display: "flex", gap: 8, alignItems: "center", justifyContent: "center", padding: 12, border: "1px dashed #94a3b8", borderRadius: 9, background: fileSurat ? "#f0fdfa" : "#f8fafc", color: "#334155", cursor: "pointer" }}>
-                  <UploadCloud size={17} />{fileSurat?.name || "Pilih file surat tugas"}
-                </button>
+                <DocumentUploadField file={fileSurat} onFileChange={setFileSurat} label="Surat tugas · wajib saat menyetujui" />
               </section>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>

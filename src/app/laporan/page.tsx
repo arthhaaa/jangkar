@@ -5,9 +5,11 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
-  FileText, User, Phone, Clock, UploadCloud, MapPin, Crosshair, RefreshCw, Send, Home, Loader2
+  FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
+import ImageUploadField from "@/components/ImageUploadField";
+import { notifyReportsUpdated } from "@/lib/report-events";
 
 const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
   ssr: false,
@@ -48,9 +50,12 @@ export default function LaporanPage() {
   const [selectedAddress, setSelectedAddress] = useState('');
 
   useEffect(() => {
-    const now = new Date();
-    const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" };
-    setCurrentTime(now.toLocaleDateString("id-ID", options) + " WIB");
+    const updateClock = () => setCurrentTime(new Intl.DateTimeFormat("id-ID", {
+      day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Jakarta",
+    }).format(new Date()) + " WIB");
+    updateClock();
+    const clockTimer = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(clockTimer);
   }, []);
 
   useEffect(() => {
@@ -208,6 +213,7 @@ export default function LaporanPage() {
     const alamat_lokasi = [form.dusun, form.rtrw].filter(Boolean).join(", ");
     
     const fd = new FormData();
+    fd.append("tanggal_pelaporan", new Date().toISOString());
     fd.append("nama_pelapor", form.nama_pelapor.trim());
     fd.append("kontak_pelapor", form.kontak_pelapor.trim());
     fd.append("deskripsi", form.deskripsi.trim());
@@ -218,7 +224,7 @@ export default function LaporanPage() {
     fd.append("lokasi[0]", String(form.lokasi[1])); // Longitude
     fd.append("lokasi[1]", String(form.lokasi[0])); // Latitude
 
-    fotos.forEach((f) => fd.append("fotos[]", f));
+    fotos.forEach((f) => fd.append("foto[]", f));
 
     setSubmitting(true);
     try {
@@ -231,6 +237,7 @@ export default function LaporanPage() {
       
       if (!res.ok) throw new Error(data?.message || "Gagal mengirim laporan.");
 
+      notifyReportsUpdated();
       setSuccessMsg("Laporan berhasil dikirim!");
       setForm({ nama_pelapor: "", kontak_pelapor: "", deskripsi: "", kecamatan: "", id_desa: "", dusun: "", rtrw: "", lokasi: null });
       setWilayah({ kecamatan: "-", desa: "-" });
@@ -282,12 +289,7 @@ export default function LaporanPage() {
               <textarea placeholder="Jelaskan kondisi kekeringan..." rows={3} value={form.deskripsi} onChange={(e) => setForm({ ...form, deskripsi: e.target.value })} style={{ width: "100%", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "14px", outline: "none", resize: "none" }} />
             </div>
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "8px", display: "block" }}>Dokumentasi Foto <span style={{ color: "#ef4444" }}>*</span></label>
-              <input id="file-input" type="file" accept="image/*" multiple onChange={(e) => setFotos(Array.from(e.target.files ?? []))} style={{ display: "none" }} />
-              <label htmlFor="file-input" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", backgroundColor: "#f8fafc", border: "2px dashed #cbd5e1", borderRadius: "12px", padding: "16px", cursor: "pointer" }}>
-                <UploadCloud size={20} color="#2563eb" />
-                <span style={{ fontSize: "14px", fontWeight: 600, color: "#1e293b" }}>{fotos.length > 0 ? `${fotos.length} Foto Dipilih` : "Klik untuk upload foto"}</span>
-              </label>
+              <ImageUploadField files={fotos} onFilesChange={setFotos} />
             </div>
           </div>
 

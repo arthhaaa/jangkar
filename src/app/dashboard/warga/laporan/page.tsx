@@ -4,8 +4,10 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
-  FileText, User, Phone, Clock, UploadCloud, MapPin, Crosshair, RefreshCw, Send,
+  FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send,
 } from "lucide-react";
+import ImageUploadField from "@/components/ImageUploadField";
+import { notifyReportsUpdated } from "@/lib/report-events";
 
 const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
   ssr: false,
@@ -41,12 +43,13 @@ export default function WargaLaporanPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const now = new Date();
-    const options: Intl.DateTimeFormatOptions = {
+    const updateClock = () => setCurrentTime(new Intl.DateTimeFormat("id-ID", {
       day: "numeric", month: "long", year: "numeric",
-      hour: "2-digit", minute: "2-digit", second: "2-digit",
-    };
-    setCurrentTime(now.toLocaleDateString("id-ID", options) + " WIB");
+      hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Jakarta",
+    }).format(new Date()) + " WIB");
+    updateClock();
+    const clockTimer = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(clockTimer);
   }, []);
 
   useEffect(() => {
@@ -217,6 +220,7 @@ export default function WargaLaporanPage() {
 
     const alamat_lokasi = [form.dusun, form.rtrw].filter(Boolean).join(", ");
     const fd = new FormData();
+    fd.append("tanggal_pelaporan", new Date().toISOString());
     fd.append("nama_pelapor", form.nama_pelapor.trim());
     fd.append("kontak_pelapor", `+62${form.kontak_pelapor.trim()}`);
     fd.append("deskripsi", form.deskripsi.trim());
@@ -226,7 +230,7 @@ export default function WargaLaporanPage() {
     fd.append("lokasi[type]", "Point");
     fd.append("lokasi[coordinates][0]", form.lokasi[1].toString()); 
     fd.append("lokasi[coordinates][1]", form.lokasi[0].toString()); 
-    fotos.forEach((f) => fd.append("fotos[]", f));
+    fotos.forEach((f) => fd.append("foto[]", f));
 
     setSubmitting(true);
     try {   
@@ -239,6 +243,7 @@ export default function WargaLaporanPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || "Gagal mengirim laporan.");
 
+      notifyReportsUpdated();
       setSuccessMsg("Laporan berhasil dikirim!");
       
       setForm((prev) => ({ 
@@ -340,12 +345,7 @@ export default function WargaLaporanPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "8px", display: "block" }}>Dokumentasi Foto <span style={{ color: "#ef4444" }}>*</span></label>
-              <input id="file-input" type="file" accept="image/*" multiple onChange={(e) => setFotos(Array.from(e.target.files ?? []))} style={{ display: "none" }} />
-              <label htmlFor="file-input" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", backgroundColor: "#f8fafc", border: "2px dashed #cbd5e1", borderRadius: "12px", padding: "16px", cursor: "pointer" }}>
-                <UploadCloud size={20} color="#2563eb" />
-                <span style={{ fontSize: "14px", fontWeight: 600, color: "#1e293b" }}>{fotos.length > 0 ? `${fotos.length} Foto Dipilih` : "Klik untuk upload foto"}</span>
-              </label>
+              <ImageUploadField files={fotos} onFilesChange={setFotos} />
             </div>
           </div>
 

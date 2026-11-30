@@ -13,9 +13,9 @@ export async function GET(req: Request) {
 
     // ✅ Ambil ketiga data sekaligus dengan menyertakan token
     const [kekeringan, droping, geolistrik] = await Promise.all([
-      apiClient.get('/v1/laporan-kekeringan', { headers: { Authorization: `Bearer ${token}` } }),
-      apiClient.get('/v1/laporan-droping-air', { headers: { Authorization: `Bearer ${token}` } }),
-      apiClient.get('/v1/laporan-geolistrik', { headers: { Authorization: `Bearer ${token}` } }),
+      apiClient.get('/laporan-kekeringan', { headers: { Authorization: `Bearer ${token}` } }),
+      apiClient.get('/laporan-droping-air', { headers: { Authorization: `Bearer ${token}` } }),
+      apiClient.get('/laporan-geolistrik', { headers: { Authorization: `Bearer ${token}` } }),
     ]);
 
     return NextResponse.json({

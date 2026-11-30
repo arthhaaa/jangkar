@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Save, X, UploadCloud, MapPin, Loader2 } from "lucide-react";
+import { Save, X, MapPin, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
+import ImageUploadField from "@/components/ImageUploadField";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
   ssr: false,
@@ -30,7 +31,6 @@ export default function FormHasilSurveiPage() {
   
   const [foto, setFoto] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!laporan_id) {
@@ -218,17 +218,7 @@ export default function FormHasilSurveiPage() {
                 Dokumentasi *
               </h2>
               
-              <div 
-                onClick={() => fileInputRef.current?.click()}
-                style={{ border: '2px dashed #cbd5e1', borderRadius: '8px', padding: '30px 20px', textAlign: 'center', backgroundColor: '#fff', cursor: 'pointer' }}
-              >
-                <input type="file" accept="image/*" ref={fileInputRef} onChange={(e) => setFoto(e.target.files?.[0] || null)} style={{ display: 'none' }} />
-                <UploadCloud size={32} color="#3b82f6" style={{ margin: '0 auto 10px auto' }} />
-                <p style={{ fontSize: '14px', fontWeight: 600, color: '#334155', margin: '0 0 5px 0' }}>
-                  {foto ? foto.name : "Klik untuk Upload Foto Dokumentasi"}
-                </p>
-                <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>Format JPG/PNG maksimal 5MB</p>
-              </div>
+              <ImageUploadField files={foto ? [foto] : []} onFilesChange={(files) => setFoto(files[0] || null)} label="Foto dokumentasi" maxFiles={1} />
             </div>
 
             {/* Bagian Peta & Lokasi */}

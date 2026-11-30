@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Bell, CheckCircle2, ClipboardList, Loader2, Search, UploadCloud, Users, X } from "lucide-react";
+import { Bell, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileText, Loader2, Search, Trash2, UploadCloud, Users, X } from "lucide-react";
+import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
+import { collectReportPhotos } from "@/lib/report-photos";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
   ssr: false,
@@ -26,14 +28,25 @@ const placeLabel = (value: any) => typeof value === "string" || typeof value ===
   : value && typeof value === "object"
     ? String(value.nama_desa ?? value.nama_kecamatan ?? value.nama ?? value.label ?? "")
     : "";
-const isPending = (report: any) => !["diterima", "disetujui", "approved", "sp03", "selesai", "ditolak", "rejected", "sp04"].includes(getStatus(report));
+const isPending = (report: any) => !["diterima", "diterima_awal", "disetujui", "approved", "sp02", "diproses", "proses", "sp03", "selesai", "ditolak", "rejected", "sp04"].includes(getStatus(report));
+const formatReportInputDate = (report: any) => {
+  const values = [report?.created_at, report?.tanggal_pelaporan, report?.waktu_penginputan];
+  const value = values.find((item) => typeof item === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(item)) || values.find(Boolean);
+  if (!value) return "-";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeZone: "Asia/Jakarta" };
+  if (typeof value === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(value)) options.timeStyle = "short";
+  return new Intl.DateTimeFormat("id-ID", options).format(parsed) + (options.timeStyle ? " WIB" : "");
+};
 const statusLabel = (report: any) => {
   const status = getStatus(report);
-  if (["diterima", "disetujui", "approved", "sp03", "selesai"].includes(status)) return "Disetujui";
+  if (["diterima", "diterima_awal", "disetujui", "approved", "sp03", "selesai"].includes(status)) return "Disetujui";
   if (["ditolak", "rejected", "sp04"].includes(status)) return "Ditolak";
   if (["diproses", "proses", "sp02"].includes(status)) return "Diproses";
   return "Menunggu validasi";
 };
+const PETUGAS_PER_PAGE = 6;
 
 function Info({ label, value }: { label: string; value: string }) {
   return <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 10, background: "#f8fafc" }}><div style={{ marginBottom: 4, color: "#64748b", fontSize: 11 }}>{label}</div><div style={{ color: "#0f172a", fontSize: 13, fontWeight: 650, overflowWrap: "anywhere" }}>{value}</div></div>;
@@ -43,10 +56,13 @@ export default function AdminLaporanPage() {
   const [laporanList, setLaporanList] = useState<any[]>([]);
   const [petugasList, setPetugasList] = useState<Petugas[]>([]);
   const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null);
+  const [targetLocation, setTargetLocation] = useState<[number, number] | null>(null);
   const [selectedPetugas, setSelectedPetugas] = useState<string[]>([]);
   const [searchPetugas, setSearchPetugas] = useState("");
   const [pesanFeedback, setPesanFeedback] = useState("");
   const [fileSurat, setFileSurat] = useState<File | null>(null);
+  const [suratPreviewUrl, setSuratPreviewUrl] = useState("");
+  const [petugasPage, setPetugasPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -54,6 +70,16 @@ export default function AdminLaporanPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const notificationContainerRef = useRef<HTMLDivElement>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationTypeFilter, setNotificationTypeFilter] = useState("semua");
+  const [notificationStatusFilter, setNotificationStatusFilter] = useState<"baru" | "tervalidasi">("baru");
+  const [dismissedNotificationKeys, setDismissedNotificationKeys] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem("admin-dismissed-report-notifications");
+      if (stored) setDismissedNotificationKeys(JSON.parse(stored));
+    } catch { /* abaikan data notifikasi lokal yang tidak valid */ }
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -104,31 +130,75 @@ export default function AdminLaporanPage() {
   }, [notificationOpen]);
 
   const pendingCount = useMemo(() => laporanList.filter(isPending).length, [laporanList]);
-  const pendingReports = useMemo(() => laporanList.filter(isPending).sort((first, second) => {
+  const notificationReports = useMemo(() => laporanList.filter((report) => {
+    const statusMatches = notificationStatusFilter === "baru" ? isPending(report) : !isPending(report);
+    const key = `${report.jenis_laporan}:${report.id}`;
+    return statusMatches && !dismissedNotificationKeys.includes(key)
+      && (notificationTypeFilter === "semua" || report.jenis_laporan === notificationTypeFilter);
+  }).sort((first, second) => {
     const firstDate = new Date(first.created_at || first.tanggal_pelaporan || 0).getTime();
     const secondDate = new Date(second.created_at || second.tanggal_pelaporan || 0).getTime();
     return secondDate - firstDate;
-  }), [laporanList]);
+  }), [laporanList, notificationTypeFilter, notificationStatusFilter, dismissedNotificationKeys]);
   const filteredPetugas = useMemo(() => {
     const query = searchPetugas.trim().toLowerCase();
     return petugasList.filter((person) => !query || `${person.nama_panjang || person.nama || ""} ${person.email || ""}`.toLowerCase().includes(query));
   }, [petugasList, searchPetugas]);
+  const totalPetugasPages = Math.max(1, Math.ceil(filteredPetugas.length / PETUGAS_PER_PAGE));
+  const currentPetugasPage = Math.min(petugasPage, totalPetugasPages - 1);
+  const visiblePetugas = filteredPetugas.slice(currentPetugasPage * PETUGAS_PER_PAGE, (currentPetugasPage + 1) * PETUGAS_PER_PAGE);
+  const assignedPetugasNames = selectedLaporan ? getAssignedPetugasIds(selectedLaporan).map((id) => {
+    const person = petugasList.find((item) => String(item.id) === id);
+    return person?.nama_panjang || person?.nama || id;
+  }) : [];
+
+  useEffect(() => {
+    if (!fileSurat) {
+      setSuratPreviewUrl("");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(fileSurat);
+    setSuratPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [fileSurat]);
 
   const getFotoUrl = (url?: string) => {
-    if (!url || url.startsWith("http")) return url || "";
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://127.0.0.1:8000";
-    return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+    if (!url || /^(https?:|data:|blob:)/i.test(url)) return url || "";
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+    const baseUrl = apiUrl.replace(/\/api(?:\/v\d+)?\/?$/, "").replace(/\/$/, "");
+    const path = url.replace(/^\/+/, "");
+    return `${baseUrl}/${path.startsWith("storage/") ? path : `storage/${path}`}`;
   };
+
+  const selectedReportPhotos = selectedLaporan ? collectReportPhotos(selectedLaporan) : [];
 
   const openReport = (report: any) => {
     setNotificationOpen(false);
+    const coordinates = report?.koordinat;
+    if (Array.isArray(coordinates) && coordinates.length >= 2) {
+      const latitude = Number(coordinates[1]);
+      const longitude = Number(coordinates[0]);
+      if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        setTargetLocation([latitude, longitude]);
+      }
+    }
     setSelectedLaporan(report);
     setSelectedPetugas([]);
+    setPetugasPage(0);
     setPesanFeedback("");
     setFileSurat(null);
     setErrorMsg(null);
     setSuccessMsg(null);
     setSearchPetugas("");
+  };
+
+  const dismissNotification = (report: any) => {
+    const key = `${report.jenis_laporan}:${report.id}`;
+    setDismissedNotificationKeys((current) => {
+      const next = current.includes(key) ? current : [...current, key];
+      try { window.localStorage.setItem("admin-dismissed-report-notifications", JSON.stringify(next)); } catch { /* tetap hapus dari daftar selama sesi aktif */ }
+      return next;
+    });
   };
 
   const togglePetugas = (id: string) => {
@@ -188,7 +258,7 @@ export default function AdminLaporanPage() {
 
   return (
     <div style={{ position: "relative", height: "100vh", minHeight: 600, overflow: "hidden", background: "#f1f5f9" }}>
-      <PetaInteraktif role="admin" laporanList={laporanList} onMarkerClick={openReport} isModeLapor={false} />
+      <PetaInteraktif role="admin" targetLocation={targetLocation} showTargetMarker={false} laporanList={laporanList} onMarkerClick={openReport} isModeLapor={false} />
 
       <div ref={notificationContainerRef} style={{ position: "absolute", zIndex: 1200, top: 96, left: 16 }}>
         <button type="button" aria-label={`${pendingCount} laporan menunggu validasi`} aria-expanded={notificationOpen} onClick={() => setNotificationOpen((open) => !open)} style={{ position: "relative", display: "grid", placeItems: "center", width: 48, height: 48, border: "1px solid #e2e8f0", borderRadius: 15, background: "white", color: "#334155", boxShadow: "0 8px 24px #0f172a25", cursor: "pointer" }}>
@@ -198,18 +268,31 @@ export default function AdminLaporanPage() {
 
         {notificationOpen && <section aria-label="Daftar laporan masuk" style={{ position: "absolute", top: 58, left: 0, width: "min(370px, calc(100vw - 32px))", maxHeight: "min(66vh, 560px)", display: "flex", flexDirection: "column", overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 15, background: "white", boxShadow: "0 16px 40px #0f172a30" }}>
           <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", borderBottom: "1px solid #e2e8f0" }}>
-            <div><strong style={{ color: "#0f172a", fontSize: 14 }}>Laporan masuk</strong><div style={{ marginTop: 3, color: "#64748b", fontSize: 11 }}>{pendingCount} menunggu validasi</div></div>
+            <div><strong style={{ color: "#0f172a", fontSize: 14 }}>Notifikasi laporan</strong><div style={{ marginTop: 3, color: "#64748b", fontSize: 11 }}>{notificationStatusFilter === "baru" ? `${pendingCount} laporan baru` : `${laporanList.length - pendingCount} sudah divalidasi`}</div></div>
             <button type="button" aria-label="Tutup notifikasi" onClick={() => setNotificationOpen(false)} style={{ display: "grid", placeItems: "center", width: 30, height: 30, border: 0, borderRadius: 8, background: "#f1f5f9", color: "#475569", cursor: "pointer" }}><X size={17} /></button>
           </header>
+          <div style={{ display: "flex", flexShrink: 0, gap: 6, padding: "10px 10px 4px" }}>
+            {[{ id: "baru" as const, label: `Baru (${pendingCount})` }, { id: "tervalidasi" as const, label: `Tervalidasi (${laporanList.length - pendingCount})` }].map((filter) => <button key={filter.id} type="button" onClick={() => setNotificationStatusFilter(filter.id)} style={{ flex: 1, minHeight: 32, padding: "6px 8px", border: `1px solid ${notificationStatusFilter === filter.id ? "#b91c1c" : "#e2e8f0"}`, borderRadius: 8, background: notificationStatusFilter === filter.id ? "#b91c1c" : "#fff", color: notificationStatusFilter === filter.id ? "#fff" : "#64748b", fontSize: 11, fontWeight: 750, lineHeight: 1.2, cursor: "pointer" }}>{filter.label}</button>)}
+          </div>
+          <div style={{ display: "flex", flexShrink: 0, gap: 6, overflowX: "auto", overflowY: "hidden", padding: "8px 10px 10px", scrollbarWidth: "none" }}>
+            {[{ id: "semua", label: "Semua" }, { id: "kekeringan", label: "Kekeringan" }, { id: "droping", label: "Dropping" }, { id: "geolistrik", label: "Geolistrik" }].map((filter) => <button key={filter.id} type="button" onClick={() => setNotificationTypeFilter(filter.id)} style={{ flexShrink: 0, minHeight: 28, padding: "5px 10px", border: `1px solid ${notificationTypeFilter === filter.id ? "#b91c1c" : "#e2e8f0"}`, borderRadius: 999, background: notificationTypeFilter === filter.id ? "#b91c1c" : "white", color: notificationTypeFilter === filter.id ? "white" : "#475569", fontSize: 10, fontWeight: 750, lineHeight: 1.2, cursor: "pointer" }}>{filter.label}</button>)}
+          </div>
           <div style={{ overflowY: "auto", padding: 8 }}>
-            {pendingReports.length ? pendingReports.map((report) => <button key={`${report.jenis_laporan}-${report.id}`} type="button" onClick={() => openReport(report)} style={{ display: "block", width: "100%", padding: "11px 10px", border: 0, borderRadius: 10, background: "white", textAlign: "left", cursor: "pointer" }} onMouseEnter={(event) => { event.currentTarget.style.background = "#f8fafc" }} onMouseLeave={(event) => { event.currentTarget.style.background = "white" }}>
-              <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                <strong style={{ color: "#0f172a", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{report.alamat_lokasi?.split(",")[0] || placeLabel(report.nama_desa || report.desa) || "Lokasi laporan"}</strong>
-                <span style={{ flexShrink: 0, padding: "3px 7px", borderRadius: 999, background: "#fff7ed", color: "#c2410c", fontSize: 9, fontWeight: 800 }}>BARU</span>
-              </span>
-              <span style={{ display: "block", marginTop: 4, color: "#475569", fontSize: 11 }}>{report.nama_pelapor || report.nama || "Pelapor"} · {report.jenis_laporan === "droping" ? "Dropping air" : report.jenis_laporan === "geolistrik" ? "Geolistrik" : "Kekeringan"}</span>
-              <span style={{ display: "block", marginTop: 3, color: "#94a3b8", fontSize: 10 }}>{[placeLabel(report.desa || report.nama_desa), placeLabel(report.kecamatan)].filter(Boolean).join(", ") || "Wilayah tidak tersedia"}</span>
-            </button>) : <div style={{ padding: "24px 12px", color: "#64748b", fontSize: 12, textAlign: "center" }}>Tidak ada laporan yang menunggu validasi.</div>}
+            {notificationReports.length ? notificationReports.map((report, index) => {
+              const validated = !isPending(report);
+              const jenis = report.jenis_laporan === "droping" ? "Dropping air" : report.jenis_laporan === "geolistrik" ? "Geolistrik" : "Kekeringan";
+              return <div key={`${report.jenis_laporan}-${report.id}`} style={{ display: "flex", alignItems: "stretch", gap: 5, padding: 4, borderBottom: "1px solid #f1f5f9" }}>
+                <button type="button" onClick={() => openReport(report)} style={{ display: "block", flex: 1, minWidth: 0, padding: "9px 7px", border: 0, borderRadius: 9, background: "white", textAlign: "left", cursor: "pointer" }} onMouseEnter={(event) => { event.currentTarget.style.background = "#f8fafc" }} onMouseLeave={(event) => { event.currentTarget.style.background = "white" }}>
+                  <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}><span style={{ display: "grid", placeItems: "center", width: 21, height: 21, flexShrink: 0, borderRadius: 7, background: "#f1f5f9", color: "#475569", fontSize: 10, fontWeight: 800 }}>{index + 1}</span><strong style={{ color: "#0f172a", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{report.alamat_lokasi?.split(",")[0] || placeLabel(report.nama_desa || report.desa) || "Lokasi laporan"}</strong></span>
+                    <span style={{ flexShrink: 0, padding: "3px 7px", borderRadius: 999, background: validated ? (getStatus(report).includes("tolak") || getStatus(report) === "sp04" ? "#fef2f2" : "#ecfdf5") : "#fff7ed", color: validated ? (getStatus(report).includes("tolak") || getStatus(report) === "sp04" ? "#b91c1c" : "#047857") : "#c2410c", fontSize: 9, fontWeight: 800 }}>{validated ? statusLabel(report).toUpperCase() : "BARU"}</span>
+                  </span>
+                  <span style={{ display: "block", margin: "5px 0 0 28px", color: "#475569", fontSize: 11 }}>{report.nama_pelapor || report.nama || "Pelapor"} · {jenis}</span>
+                  <span style={{ display: "block", margin: "3px 0 0 28px", color: "#94a3b8", fontSize: 10 }}>{[placeLabel(report.desa || report.nama_desa), placeLabel(report.kecamatan)].filter(Boolean).join(", ") || "Wilayah tidak tersedia"}</span>
+                </button>
+                {validated && <button type="button" aria-label={`Hapus notifikasi laporan ${report.id}`} title="Hapus dari notifikasi" onClick={() => dismissNotification(report)} style={{ alignSelf: "center", display: "grid", placeItems: "center", width: 32, height: 32, flexShrink: 0, border: 0, borderRadius: 8, background: "#fff1f2", color: "#be123c", cursor: "pointer" }}><Trash2 size={15} /></button>}
+              </div>;
+            }) : <div style={{ padding: "24px 12px", color: "#64748b", fontSize: 12, textAlign: "center" }}>{notificationStatusFilter === "baru" ? "Tidak ada laporan baru yang menunggu validasi." : "Tidak ada laporan tervalidasi pada filter ini."}</div>}
           </div>
         </section>}
       </div>
@@ -217,7 +300,9 @@ export default function AdminLaporanPage() {
       {(errorMsg || successMsg) && !selectedLaporan && <div role="status" style={{ position: "absolute", zIndex: 1100, left: 16, bottom: 20, maxWidth: 420, padding: "12px 16px", borderRadius: 12, background: "white", color: errorMsg ? "#b91c1c" : "#047857", boxShadow: "0 8px 24px #0f172a20", fontSize: 13 }}>{errorMsg || successMsg}</div>}
 
       {selectedLaporan && (
-        <aside style={{ position: "absolute", zIndex: 1000, inset: "96px 16px 16px auto", display: "flex", flexDirection: "column", width: "min(460px, calc(100vw - 32px))", overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 18, background: "white", boxShadow: "0 16px 45px #0f172a35" }}>
+        <div style={{ position: "absolute", zIndex: 1300, inset: 0, display: "grid", placeItems: "center", padding: 16, background: "#0f172a66" }}>
+        <style>{`@media (max-width: 860px) { .admin-report-modal { width: calc(100vw - 20px) !important; height: calc(100vh - 20px) !important; } .admin-report-modal-body { grid-template-columns: minmax(0, 1fr) !important; } }`}</style>
+        <aside className="admin-report-modal" style={{ display: "flex", flexDirection: "column", width: "min(1040px, calc(100vw - 32px))", height: "min(88vh, 900px)", overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 18, background: "white", boxShadow: "0 24px 70px #0f172a55" }}>
           <header style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "18px 20px", borderBottom: "1px solid #e2e8f0" }}>
             <div>
               <div style={{ color: "#64748b", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>Detail & validasi</div>
@@ -230,10 +315,11 @@ export default function AdminLaporanPage() {
             </div>
           </header>
 
-          <div style={{ flex: 1, overflowY: "auto", padding: 20 }}>
-            {Array.isArray(selectedLaporan.fotos) && selectedLaporan.fotos.length > 0 ? (
+          <div className="admin-report-modal-body" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 20, display: "grid", gridTemplateColumns: "minmax(0, 1.1fr) minmax(360px, .9fr)", alignContent: "start", gap: 20 }}>
+            <div>
+            {selectedReportPhotos.length > 0 ? (
               <div style={{ display: "flex", gap: 8, marginBottom: 16, overflowX: "auto" }}>
-                {selectedLaporan.fotos.map((photo: any, index: number) => <img key={photo.id || index} src={getFotoUrl(photo.url_foto || photo.url)} alt={`Foto laporan ${index + 1}`} style={{ flex: "0 0 auto", width: 160, height: 116, objectFit: "cover", borderRadius: 12, background: "#f1f5f9" }} />)}
+                {selectedReportPhotos.map((photo, index) => <img key={`${photo}-${index}`} src={getFotoUrl(photo)} alt={`Foto laporan ${index + 1}`} style={{ flex: "0 0 auto", width: 160, height: 116, objectFit: "cover", borderRadius: 12, background: "#f1f5f9" }} />)}
               </div>
             ) : <div style={{ display: "grid", placeItems: "center", height: 92, marginBottom: 16, border: "1px dashed #cbd5e1", borderRadius: 12, color: "#94a3b8", fontSize: 13 }}>Tidak ada foto terlampir</div>}
 
@@ -243,17 +329,18 @@ export default function AdminLaporanPage() {
               <Info label="Desa" value={placeLabel(selectedLaporan.desa || selectedLaporan.nama_desa) || "-"} />
               <Info label="Kecamatan" value={placeLabel(selectedLaporan.kecamatan) || "-"} />
               <Info label="Jenis laporan" value={selectedLaporan.jenis_laporan === "droping" ? "Dropping air" : selectedLaporan.jenis_laporan === "geolistrik" ? "Geolistrik" : "Kekeringan"} />
-              <Info label="Tanggal laporan" value={selectedLaporan.tanggal_pelaporan || selectedLaporan.created_at || "-"} />
+              <Info label="Tanggal laporan" value={formatReportInputDate(selectedLaporan)} />
             </div>
             <section style={{ marginBottom: 16 }}>
-              <div style={fieldLabel}>Alamat lokasi</div>
+              <div style={fieldLabel}>Alamat</div>
               <div style={{ color: "#334155", fontSize: 13, lineHeight: 1.55 }}>{selectedLaporan.alamat_lokasi || "Alamat tidak tersedia"}</div>
             </section>
             <section style={{ marginBottom: 18, padding: 12, borderRadius: 12, background: "#f8fafc" }}>
               <div style={{ ...fieldLabel, marginBottom: 6 }}>Deskripsi laporan</div>
               <div style={{ color: "#334155", fontSize: 13, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{selectedLaporan.deskripsi || selectedLaporan.keterangan || "Pelapor tidak menambahkan deskripsi."}</div>
             </section>
-
+            </div>
+            <div>
             {isPending(selectedLaporan) ? (
               <>
                 <section style={{ marginBottom: 16 }}>
@@ -263,10 +350,10 @@ export default function AdminLaporanPage() {
                   </div>
                   <div style={{ position: "relative", marginBottom: 8 }}>
                     <Search size={15} color="#94a3b8" style={{ position: "absolute", top: 10, left: 10 }} />
-                    <input value={searchPetugas} onChange={(event) => setSearchPetugas(event.target.value)} placeholder="Cari nama petugas" style={{ ...inputStyle, paddingLeft: 32 }} />
+                    <input value={searchPetugas} onChange={(event) => { setSearchPetugas(event.target.value); setPetugasPage(0); }} placeholder="Cari nama petugas" style={{ ...inputStyle, paddingLeft: 32 }} />
                   </div>
-                  <div style={{ display: "grid", gap: 7, maxHeight: 168, overflowY: "auto", paddingRight: 3 }}>
-                    {filteredPetugas.map((person) => {
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 7 }}>
+                    {visiblePetugas.map((person) => {
                       const id = String(person.id);
                       const checked = selectedPetugas.includes(id);
                       return <label key={id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", border: `1px solid ${checked ? "#0d9488" : "#e2e8f0"}`, borderRadius: 10, background: checked ? "#f0fdfa" : "white", cursor: "pointer" }}>
@@ -275,8 +362,13 @@ export default function AdminLaporanPage() {
                         {checked && <CheckCircle2 size={16} color="#0d9488" />}
                       </label>;
                     })}
-                    {!filteredPetugas.length && <div style={{ padding: 12, borderRadius: 10, background: "#f8fafc", color: "#64748b", fontSize: 12 }}>{petugasList.length ? "Petugas tidak ditemukan." : "Daftar petugas aktif tidak tersedia."}</div>}
+                    {!filteredPetugas.length && <div style={{ gridColumn: "1 / -1", padding: 12, borderRadius: 10, background: "#f8fafc", color: "#64748b", fontSize: 12 }}>{petugasList.length ? "Petugas tidak ditemukan." : "Daftar petugas aktif tidak tersedia."}</div>}
                   </div>
+                  {filteredPetugas.length > 0 && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 9 }}>
+                    <button type="button" onClick={() => setPetugasPage((page) => Math.max(0, page - 1))} disabled={currentPetugasPage === 0} aria-label="Halaman petugas sebelumnya" style={{ ...pagerButtonStyle, opacity: currentPetugasPage === 0 ? .45 : 1, cursor: currentPetugasPage === 0 ? "default" : "pointer" }}><ChevronLeft size={16} /> Sebelumnya</button>
+                    <span style={{ color: "#64748b", fontSize: 11 }}>Halaman {currentPetugasPage + 1} dari {totalPetugasPages} · {filteredPetugas.length} petugas</span>
+                    <button type="button" onClick={() => setPetugasPage((page) => Math.min(totalPetugasPages - 1, page + 1))} disabled={currentPetugasPage >= totalPetugasPages - 1} aria-label="Halaman petugas berikutnya" style={{ ...pagerButtonStyle, opacity: currentPetugasPage >= totalPetugasPages - 1 ? .45 : 1, cursor: currentPetugasPage >= totalPetugasPages - 1 ? "default" : "pointer" }}>Berikutnya <ChevronRight size={16} /></button>
+                  </div>}
                 </section>
 
                 <section style={{ marginBottom: 14 }}>
@@ -288,6 +380,10 @@ export default function AdminLaporanPage() {
                   <div style={{ ...fieldLabel, marginBottom: 6 }}>Surat tugas <span style={{ color: "#dc2626" }}>* wajib saat menyetujui</span></div>
                   <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={(event) => setFileSurat(event.target.files?.[0] || null)} style={{ display: "none" }} />
                   <button type="button" onClick={() => fileInputRef.current?.click()} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "center", gap: 8, padding: 12, border: `1px dashed ${fileSurat ? "#0d9488" : "#94a3b8"}`, borderRadius: 10, background: fileSurat ? "#f0fdfa" : "#f8fafc", color: fileSurat ? "#0f766e" : "#475569", fontSize: 12, fontWeight: 650, cursor: "pointer" }}><UploadCloud size={17} />{fileSurat?.name || "Pilih surat tugas (PDF atau gambar)"}</button>
+                  {fileSurat && suratPreviewUrl && <div style={{ marginTop: 9, overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 10, background: "#f8fafc" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 10px", color: "#475569", fontSize: 11 }}><FileText size={15} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileSurat.name}</span></div>
+                    {fileSurat.type === "application/pdf" ? <iframe src={suratPreviewUrl} title="Pratinjau surat tugas" style={{ display: "block", width: "100%", height: 230, border: 0, borderTop: "1px solid #e2e8f0", background: "white" }} /> : fileSurat.type.startsWith("image/") ? <img src={suratPreviewUrl} alt="Pratinjau foto surat tugas" style={{ display: "block", width: "100%", height: 230, objectFit: "contain", borderTop: "1px solid #e2e8f0", background: "white" }} /> : null}
+                  </div>}
                 </section>
 
                 {errorMsg && <div role="alert" style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "#fef2f2", color: "#b91c1c", fontSize: 12 }}>{errorMsg}</div>}
@@ -300,12 +396,14 @@ export default function AdminLaporanPage() {
               <div style={{ padding: 14, borderRadius: 12, background: getStatus(selectedLaporan).includes("tolak") || getStatus(selectedLaporan) === "sp04" ? "#fef2f2" : "#ecfdf5", color: "#334155" }}>
                 <strong style={{ fontSize: 14 }}>{statusLabel(selectedLaporan)}</strong>
                 {selectedLaporan.feedback?.pesan_feedback && <p style={{ margin: "7px 0 0", fontSize: 12, lineHeight: 1.5 }}>{selectedLaporan.feedback.pesan_feedback}</p>}
-                {Array.isArray(selectedLaporan.petugas) && selectedLaporan.petugas.length > 0 && <p style={{ margin: "8px 0 0", fontSize: 12 }}>Petugas: {selectedLaporan.petugas.map((person: any) => person.nama_panjang || person.nama).filter(Boolean).join(", ")}</p>}
+                {assignedPetugasNames.length > 0 && <p style={{ margin: "8px 0 0", fontSize: 12 }}>Petugas ditugaskan: {assignedPetugasNames.join(", ")}</p>}
                 <Link href="/dashboard/admin/rekap-survey/lapangan" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12, padding: 10, borderRadius: 9, background: "#2563eb", color: "white", textDecoration: "none", fontSize: 12, fontWeight: 700 }}><ClipboardList size={16} /> Lihat hasil survei</Link>
               </div>
             )}
           </div>
+          </div>
         </aside>
+        </div>
       )}
     </div>
   );
@@ -313,4 +411,5 @@ export default function AdminLaporanPage() {
 
 const fieldLabel: React.CSSProperties = { color: "#64748b", fontSize: 11, fontWeight: 700 };
 const inputStyle: React.CSSProperties = { boxSizing: "border-box", width: "100%", border: "1px solid #cbd5e1", borderRadius: 9, padding: "9px 10px", background: "#fff", color: "#1e293b", fontSize: 12, outline: "none" };
+const pagerButtonStyle: React.CSSProperties = { display: "flex", alignItems: "center", gap: 3, padding: "6px 8px", border: "1px solid #e2e8f0", borderRadius: 8, background: "white", color: "#475569", fontSize: 10, fontWeight: 700 };
 const buttonStyle: React.CSSProperties = { display: "flex", minHeight: 42, alignItems: "center", justifyContent: "center", gap: 7, padding: "9px 10px", borderRadius: 10, fontSize: 12, fontWeight: 750, cursor: "pointer" };

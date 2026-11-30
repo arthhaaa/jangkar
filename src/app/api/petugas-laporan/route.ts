@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 import { cookies } from 'next/headers';
+import { parsePointCoordinates, parseReportCoordinates } from '@/lib/geo-coordinates';
+import { getAssignedPetugasIds } from '@/lib/petugas-assignments';
+import { extractReportRows } from '@/lib/report-rows';
 
 // ==========================================
 // 1. METHOD GET (Ambil Data Peta & Cek Survei)
@@ -53,22 +56,23 @@ export async function GET(req: Request) {
       }),
     ]);
     const layers = response.data?.data?.layers || {};
-    const reportsById = (apiResponse: any) => {
-      const payload = apiResponse?.data?.data ?? apiResponse?.data;
-      const reports = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
-      return new Map<string, any>(reports.map((item: any) => [String(item.id ?? item.id_laporan), item]));
-    };
+    const reportsById = (apiResponse: any) => new Map<string, any>(
+      extractReportRows(apiResponse)
+        .filter((item: any) => item?.id != null || item?.id_laporan != null)
+        .map((item: any) => [String(item.id ?? item.id_laporan), item]),
+    );
     const kekeringanById = reportsById(kekeringanResponse);
     const droppingById = reportsById(droppingResponse);
-    const geolistrikById = reportsById(geolistrikResponse);
-
     const parseFeatures = (collection: any, jenis: string) => {
       if (!Array.isArray(collection?.features)) return [];
       return collection.features.flatMap((feature: any) => {
         const coordinates = feature?.geometry?.coordinates;
         if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
+        const properties = feature.properties || {};
+        const id = properties.id ?? properties.id_laporan ?? properties.laporan_id ?? feature.id;
         return [{
-          ...(feature.properties || {}),
+          ...properties,
+          ...(id != null ? { id: String(id) } : {}),
           jenis_laporan: jenis,
           koordinat: coordinates,
         }];
@@ -77,18 +81,35 @@ export async function GET(req: Request) {
 
     const mergeAssignments = (features: any[], reports: Map<string, any>) => features.map((feature: any) => {
       const report = reports.get(String(feature.id ?? feature.id_laporan));
-      return {
-        ...report,
+      const merged = {
         ...feature,
+        ...report,
+        jenis_laporan: feature.jenis_laporan,
+        koordinat: feature.koordinat,
         petugas_ids: report?.petugas_ids ?? report?.assigned_petugas_ids ?? report?.petugas_ditugaskan_ids ?? report?.petugas ?? feature.petugas_ids,
         assigned_petugas_ids: report?.assigned_petugas_ids ?? feature.assigned_petugas_ids,
         petugas_ditugaskan_ids: report?.petugas_ditugaskan_ids ?? feature.petugas_ditugaskan_ids,
         petugas: report?.petugas ?? feature.petugas,
       };
+      const assignedIds = getAssignedPetugasIds(merged);
+      return assignedIds.length ? { ...merged, petugas_ids: assignedIds } : merged;
     });
     const kekeringan = mergeAssignments(parseFeatures(layers.kekeringan, 'kekeringan'), kekeringanById);
     const droping = mergeAssignments(parseFeatures(layers.droping_air, 'droping'), droppingById);
-    const geolistrik = mergeAssignments(parseFeatures(layers.titik_mata_air, 'geolistrik'), geolistrikById);
+    const geolistrik = extractReportRows(geolistrikResponse).flatMap((report: any) => {
+      const coordinates = parseReportCoordinates(report);
+      if (!coordinates) return [];
+      const merged = {
+        ...report,
+        jenis_laporan: 'geolistrik',
+        koordinat: coordinates,
+        petugas_ids: report.petugas_ids ?? report.assigned_petugas_ids ?? report.petugas_ditugaskan_ids ?? report.petugas,
+        assigned_petugas_ids: report.assigned_petugas_ids,
+        petugas_ditugaskan_ids: report.petugas_ditugaskan_ids,
+      };
+      const assignedIds = getAssignedPetugasIds(merged);
+      return [assignedIds.length ? { ...merged, petugas_ids: assignedIds } : merged];
+    });
 
     return NextResponse.json({
       kekeringan,
