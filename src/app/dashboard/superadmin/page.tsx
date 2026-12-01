@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import KatalogDataPreview from '@/components/KatalogDataPreview'
+import GeolistrikInfo from '@/components/GeolistrikInfo'
 import {
   MapPin,
   Droplet,
@@ -99,14 +100,6 @@ export default function SuperAdminDashboard() {
               dan akses informasi spasial Kabupaten Jember secara mudah 
               dan terintegrasi langsung dari perangkatmu.
             </p>
-            <div className="hero-actions">
-              <Link href="/dashboard/SuperAdmin/laporan/buat" className="btn-primary">
-                Buat Laporan Baru
-              </Link>
-              <Link href="/peta" className="btn-secondary">
-                Lihat Peta Interaktif
-              </Link>
-            </div>
           </div>
 
           <div className="hero-map">
@@ -141,7 +134,7 @@ export default function SuperAdminDashboard() {
               </div>
               <div className="stat-card-bottom">
                 <h3>Laporan Kekeringan</h3>
-                <Link href="/dashboard/SuperAdmin/laporan" className="stat-link link-orange">
+                <Link href="/peta?layer=kekeringan" className="stat-link link-orange">
                   Lihat Riwayat Laporan <ArrowRightInline />
                 </Link>
               </div>
@@ -156,7 +149,7 @@ export default function SuperAdminDashboard() {
               </div>
               <div className="stat-card-bottom">
                 <h3>Titik Dropping Air</h3>
-                <Link href="/peta" className="stat-link link-blue">
+                <Link href="/peta?layer=droping" className="stat-link link-blue">
                   Cari Titik Air Terdekat <ArrowRightInline />
                 </Link>
               </div>
@@ -171,7 +164,7 @@ export default function SuperAdminDashboard() {
               </div>
               <div className="stat-card-bottom">
                 <h3>Titik Geolistrik</h3>
-                <Link href="/peta" className="stat-link link-green">
+                <Link href="/peta?layer=geolistrik" className="stat-link link-green">
                   Lihat Peta Geolistrik <ArrowRightInline />
                 </Link>
               </div>
@@ -245,6 +238,7 @@ export default function SuperAdminDashboard() {
         </div>
       </section>
 
+      <GeolistrikInfo />
       {/* METODOLOGI (4 KARTU) */}
       <section className="method-section">
         <div className="method-header">

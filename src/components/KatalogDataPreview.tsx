@@ -22,7 +22,7 @@ export default function KatalogDataPreview() {
         {KATALOG_DATA_DEFAULT.slice(0, 4).map((item, index) => {
           const Icon = icons[index]
           return <article key={item.id} className="article-card" style={{ minWidth: 280, maxWidth: 320, scrollSnapAlign: 'start', flexShrink: 0 }}>
-            <div className={`article-image ${colors[index]}`}><span className="article-icon"><Icon size={34} /></span></div>
+            <div className={`article-image ${colors[index]}`} style={{ position: 'relative', overflow: 'hidden' }}><img src={item.foto} alt={`Foto ${item.judul}`} loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/images/background.png' }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} /><span className="article-icon" style={{ position: 'relative', zIndex: 1, color: '#fff', filter: 'drop-shadow(0 2px 5px rgba(0,0,0,.75))' }}><Icon size={34} /></span></div>
             <div className="article-content">
               <span style={{ color: '#b91c1c', fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>{item.kategori}</span>
               <h3>{item.judul}</h3>

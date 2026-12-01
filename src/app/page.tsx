@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import KatalogDataPreview from "@/components/KatalogDataPreview";
+import GeolistrikInfo from "@/components/GeolistrikInfo";
 import {
   MapPin,
   Droplet,
@@ -128,9 +129,6 @@ export default function HomePage() {
                 <Link href="/auth/login" className="btn-primary">
                   Mulai Sekarang
                 </Link>
-                <Link href="/peta" className="btn-secondary">
-                  Lihat Peta
-                </Link>
               </div>
             </div>
 
@@ -178,7 +176,7 @@ export default function HomePage() {
                 </div>
                 <div className="stat-card-bottom">
                   <h3>Titik Laporan</h3>
-                  <Link href="/laporan" className="stat-link link-orange">
+                  <Link href="/peta?layer=kekeringan" className="stat-link link-orange">
                     Buka Peta Titik Laporan <ArrowRightInline />
                   </Link>
                 </div>
@@ -191,7 +189,7 @@ export default function HomePage() {
                 </div>
                 <div className="stat-card-bottom">
                   <h3>Titik Dropping Air</h3>
-                  <Link href="/peta" className="stat-link link-blue">
+                  <Link href="/peta?layer=droping" className="stat-link link-blue">
                     Buka Peta Dropping Air <ArrowRightInline />
                   </Link>
                 </div>
@@ -204,7 +202,7 @@ export default function HomePage() {
                 </div>
                 <div className="stat-card-bottom">
                   <h3>Titik Geolistrik</h3>
-                  <Link href="/peta" className="stat-link link-green">
+                  <Link href="/peta?layer=geolistrik" className="stat-link link-green">
                     Buka Peta Geolistrik <ArrowRightInline />
                   </Link>
                 </div>
@@ -259,6 +257,7 @@ export default function HomePage() {
           </div>
         </section>
 
+        <GeolistrikInfo />
         {/* METODOLOGI (SUDAH MENJADI 4 KARTU) */}
         <section className="method-section">
           <div className="method-header">
@@ -363,6 +362,19 @@ export default function HomePage() {
                 <p>+6282 232 550 040</p>
               </div>
             </div>
+          </div>
+
+          <div className="footer-developers">
+            <h4>TIM PENGEMBANG</h4>
+            <ul className="footer-developer-list">
+              <li>Atsilah Fakihatul Jannah</li>
+              <li>Intan Muliawati Rayhana</li>
+              <li>Nayla Lisabrina Salsabilla</li>
+              <li>Quartha Yudha</li>
+              <li>Muhammad Habib Ar-Rasyid Ashar</li>
+              <li>Muhammad Radhitya Arifiansyah</li>
+              <li>Randy Putranto</li>
+            </ul>
           </div>
         </div>
 

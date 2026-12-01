@@ -282,6 +282,13 @@ export default function PetaInteraktif({
 
   const [filterJenis, setFilterJenis] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
+  useEffect(() => {
+    const layer = new URLSearchParams(window.location.search).get('layer')
+    if (layer === 'kekeringan' || layer === 'geolistrik' || layer === 'droping') {
+      setFilterJenis({ kekeringan: layer === 'kekeringan', geolistrik: layer === 'geolistrik', droping: layer === 'droping' })
+    }
+  }, [])
+
   const hideLayerPanel = isModeLapor;
   const RADIUS_METERS = radiusKm * 1000
 

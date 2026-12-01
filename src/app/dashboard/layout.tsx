@@ -506,17 +506,17 @@ export default function DashboardLayout({
             <div className="footer-left">
               <div className="footer-logo">
                 <div className="footer-logo-icon">J</div>
-                <h3>J-GIS</h3>
+                <h3>JANGKAR</h3>
               </div>
               <p className="footer-desc">
-                J-GIS (Jember Geographic Information System) merupakan sistem
+                JANGKAR (Jember Antisipasi dan Mitigasi Kekeringan berbasis Geospasial Portal) merupakan sistem
                 informasi berbasis website yang dikembangkan sebagai Dashboard
                 Portal Mitigasi Bencana untuk mendukung penyediaan dan
                 pengelolaan informasi kekeringan di wilayah Kabupaten Jember.
               </p>
             </div>
 
-            <div className="footer-right">
+            <div className="footer-right">  
               <div className="footer-contact-item">
                 <div className="footer-contact-icon">
                   <MapPin size={20} />
@@ -550,10 +550,23 @@ export default function DashboardLayout({
                 </div>
               </div>
             </div>
+
+            <div className="footer-developers">
+              <h4>TIM PENGEMBANG</h4>
+              <ul className="footer-developer-list">
+                <li>Atsilah Fakihatul Jannah</li>
+                <li>Intan Muliawati Rayhana</li>
+                <li>Nayla Lisabrina Salsabilla</li>
+                <li>Quartha Yudha</li>
+                <li>Muhammad Habib Ar-Rasyid Ashar</li>
+                <li>Muhammad Radhitya Arifiansyah</li>
+                <li>Randy Putranto</li>
+              </ul>
+            </div>
           </div>
 
           <div className="footer-bottom">
-            <p>© 2026 J-GIS. All rights reserved.</p>
+            <p>© 2026 JANGKAR. All rights reserved.</p>
           </div>
         </footer>
       )}

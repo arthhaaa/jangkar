@@ -404,10 +404,13 @@ export default function AdminLaporanPage() {
                 {!isFinalReview(selectedLaporan) && (
                 <section style={{ marginBottom: 16 }}>
                   <div style={{ ...fieldLabel, marginBottom: 6 }}>Surat tugas <span style={{ color: "#dc2626" }}>* wajib saat menyetujui</span></div>
-                  <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={(event) => setFileSurat(event.target.files?.[0] || null)} style={{ display: "none" }} />
+                  <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={(event) => { setFileSurat(event.target.files?.[0] || null); event.currentTarget.value = ""; setErrorMsg(null); }} style={{ display: "none" }} />
                   <button type="button" onClick={() => fileInputRef.current?.click()} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "center", gap: 8, padding: 12, border: `1px dashed ${fileSurat ? "#0d9488" : "#94a3b8"}`, borderRadius: 10, background: fileSurat ? "#f0fdfa" : "#f8fafc", color: fileSurat ? "#0f766e" : "#475569", fontSize: 12, fontWeight: 650, cursor: "pointer" }}><UploadCloud size={17} />{fileSurat?.name || "Pilih surat tugas (PDF atau gambar)"}</button>
                   {fileSurat && suratPreviewUrl && <div style={{ marginTop: 9, overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 10, background: "#f8fafc" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 10px", color: "#475569", fontSize: 11 }}><FileText size={15} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileSurat.name}</span></div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "8px 10px", color: "#475569", fontSize: 11 }}>
+                      <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}><FileText size={15} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileSurat.name}</span></span>
+                      <button type="button" onClick={() => { setFileSurat(null); setErrorMsg(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Hapus surat tugas yang dipilih" title="Hapus file yang dipilih" style={{ display: "grid", placeItems: "center", width: 26, height: 26, flexShrink: 0, border: 0, borderRadius: 7, background: "#fee2e2", color: "#b91c1c", cursor: "pointer" }}><X size={15} /></button>
+                    </div>
                     {fileSurat.type === "application/pdf" ? <iframe src={suratPreviewUrl} title="Pratinjau surat tugas" style={{ display: "block", width: "100%", height: 230, border: 0, borderTop: "1px solid #e2e8f0", background: "white" }} /> : fileSurat.type.startsWith("image/") ? <img src={suratPreviewUrl} alt="Pratinjau foto surat tugas" style={{ display: "block", width: "100%", height: 230, objectFit: "contain", borderTop: "1px solid #e2e8f0", background: "white" }} /> : null}
                   </div>}
                 </section>

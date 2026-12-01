@@ -73,6 +73,17 @@ export default function KatalogDataPage() {
                   <span style={{ padding: '5px 9px', borderRadius: 999, background: '#fff1f2', color: '#9f1239', fontSize: 11, fontWeight: 800 }}>{valueOf(item, 'kategori')}</span>
                   <span style={{ color: '#94a3b8', fontSize: 12 }}>Dataset {String(index + 1).padStart(2, '0')}</span>
                 </div>
+                <img src={item.foto || KATALOG_DATA_DEFAULT[index % KATALOG_DATA_DEFAULT.length]?.foto} alt={`Foto ${valueOf(item, 'judul', 'nama')}`} loading="lazy" onError={(event) => {
+                  const image = event.currentTarget
+                  const fallback = KATALOG_DATA_DEFAULT.find((dataset) => dataset.layer_key === item.layer_key || dataset.slug === item.slug)?.foto || KATALOG_DATA_DEFAULT[index % KATALOG_DATA_DEFAULT.length]?.foto
+                  if (!image.dataset.fallback && fallback && image.src !== new URL(fallback, window.location.href).href) {
+                    image.dataset.fallback = 'true'
+                    image.src = fallback
+                  } else {
+                    image.onerror = null
+                    image.src = '/images/background.png'
+                  }
+                }} style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: 10, background: '#e2e8f0' }} />
                 <h2 style={{ margin: 0, color: '#172033', fontSize: 19 }}>{valueOf(item, 'judul', 'nama')}</h2>
                 <p style={{ minHeight: 44, margin: 0, color: '#64748b', fontSize: 13, lineHeight: 1.6 }}>{valueOf(item, 'deskripsi_singkat', 'deskripsi', 'keterangan')}</p>
                 <div style={{ padding: 12, borderRadius: 10, background: '#f8fafc' }}>
