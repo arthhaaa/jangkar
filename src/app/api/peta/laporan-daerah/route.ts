@@ -8,7 +8,13 @@ import { collectReportPhotos } from '@/lib/report-photos';
 export async function GET() {
   try {
     // Endpoint ini bersifat publik; semua role memakai sumber data peta yang sama.
-    const response = await apiClient.get('/peta/laporan-daerah');
+    const [response, geolistrikPointsResponse] = await Promise.all([
+      apiClient.get('/peta/laporan-daerah'),
+      apiClient.get('/peta/sebaran-mata-air').catch((error) => {
+        console.error('Gagal memuat detail titik hasil survei Geolistrik:', error.response?.data || error.message);
+        return null;
+      }),
+    ]);
     const layers = response.data?.data?.layers || {};
     const token = (await cookies()).get('auth_token')?.value;
     const parseFeatures = (collection: any, jenis: string) => {
@@ -33,9 +39,9 @@ export async function GET() {
       ...parseFeatures(layers.kekeringan, 'kekeringan'),
       ...parseFeatures(layers.droping_air, 'droping'),
     ];
-    // Layer publik ini berisi titik mata air/hasil survei geolistrik. Daftar
-    // permohonan geolistrik sendiri tetap diambil dari endpoint yang perlu login.
-    const titikGeolistrik = parseFeatures(layers.titik_mata_air, 'geolistrik');
+    // Layer publik khusus ini menyertakan catatan, petugas, dan dokumentasi hasil survei.
+    // Fallback ke layer agregat untuk menjaga titik tetap terlihat bila feed detail gagal.
+    const titikGeolistrik = parseFeatures(geolistrikPointsResponse?.data || layers.titik_mata_air, 'geolistrik');
 
     // Ambil detail dan status terbaru untuk semua POV, termasuk guest. Jika
     // endpoint detail mewajibkan login, GeoJSON publik tetap menjadi fallback.

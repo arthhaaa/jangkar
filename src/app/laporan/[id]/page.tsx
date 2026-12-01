@@ -66,7 +66,7 @@ export default function PublicDetailLaporanPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, borderBottom: '1px solid #eee', paddingBottom: 16 }}>
           <div>
             <h1 style={{ fontSize: 24, fontWeight: 'bold', marginBottom: 8 }}>Detail Laporan</h1>
-            <p style={{ color: '#666', fontSize: 14 }}>ID Laporan: <strong>{laporan.id}</strong></p>
+            <p style={{ color: '#666', fontSize: 14 }}>Nomor tiket: <strong>{laporan.nomor_tiket || laporan.id}</strong></p>
           </div>
           <div>{renderStatus(laporan.status_efektif || laporan.status_pengaduan)}</div>
         </div>
@@ -87,7 +87,7 @@ export default function PublicDetailLaporanPage() {
             <div>
               <label style={{ fontSize: 12, color: '#888', fontWeight: 'bold', textTransform: 'uppercase' }}>Tanggal Laporan</label>
               <p style={{ fontSize: 16, fontWeight: 500, marginTop: 4 }}>
-                {laporan.created_at ? new Date(laporan.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}
+                {laporan.created_at ? new Date(laporan.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB' : '-'}
               </p>
             </div>
           </div>
@@ -95,9 +95,9 @@ export default function PublicDetailLaporanPage() {
           {/* Kolom Kanan */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <label style={{ fontSize: 12, color: '#888', fontWeight: 'bold', textTransform: 'uppercase' }}>Alamat / Lokasi</label>
+              <label style={{ fontSize: 12, color: '#888', fontWeight: 'bold', textTransform: 'uppercase' }}>Alamat</label>
               <p style={{ fontSize: 16, fontWeight: 500, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <MapPin size={16} color="#ef4444" /> {laporan.alamat || 'Lokasi tidak spesifik'}
+                <MapPin size={16} color="#ef4444" /> {laporan.alamat || laporan.alamat_lokasi || 'Lokasi tidak spesifik'}
               </p>
             </div>
 

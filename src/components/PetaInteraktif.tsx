@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { MapContainer, TileLayer, GeoJSON, Marker, useMap, ScaleControl, Popup, Pane, useMapEvents, Circle } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -543,17 +544,40 @@ export default function PetaInteraktif({
     
     if (s === 'sp01' || s === 'menunggu' || s === 'pending') return { text: 'Menunggu Verifikasi', color: '#d97706' };
     if (s === 'sp02' || s === 'diproses' || s === 'proses') return { text: 'Sedang Diproses', color: '#2563eb' };
-    if (s === 'sp03' || s === 'disetujui' || s === 'diterima' || s === 'diterima_awal' || s === 'selesai' || s === 'approved') return { text: 'Disetujui / Selesai', color: '#16a34a' };
+    if (s === 'dalam_survei') return { text: 'Menunggu Keputusan Admin', color: '#2563eb' };
+    if (s === 'diterima_awal') return { text: 'Menunggu Survei Petugas', color: '#0d9488' };
+    if (s === 'diterima') return { text: 'Hasil Survei Disetujui', color: '#16a34a' };
+    if (s === 'sp03' || s === 'disetujui' || s === 'selesai' || s === 'approved') return { text: 'Disetujui / Selesai', color: '#16a34a' };
     if (s === 'sp04' || s === 'ditolak' || s === 'rejected') return { text: 'Ditolak', color: '#dc2626' };
     return { text: statusRaw.toUpperCase(), color: '#4b5563' };
   };
 
   const getReportStatus = (report: any) => {
     const latestFeedback = Array.isArray(report?.feedbacks)
-      ? report.feedbacks[report.feedbacks.length - 1]
+      ? report.feedbacks[0]
       : report?.feedback_terakhir ?? report?.latest_feedback ?? report?.feedback;
-    return String(latestFeedback?.status_efektif || latestFeedback?.status_pengaduan || latestFeedback?.status || latestFeedback?.jenis_feedback || report?.status_efektif || report?.status_pengaduan || report?.status || '');
+    return String(report?.status_efektif || report?.status_laporan || report?.status_pengaduan || report?.status
+      || latestFeedback?.status_efektif || latestFeedback?.status_pengaduan || latestFeedback?.status || latestFeedback?.jenis_feedback || '');
   };
+
+  const statusLaporanPublik = selectedLaporan ? getReportStatus(selectedLaporan).toLowerCase() : '';
+  const isTitikHasilSurveiGeolistrik = selectedLaporan?.kategori_geolistrik === 'titik_mata_air'
+    || selectedLaporan?.jenis_laporan === 'survei_geolistrik';
+  const geolistrikSurveyResult = selectedLaporan?.survei_terpilih
+    ?? (Array.isArray(selectedLaporan?.surveis) ? selectedLaporan.surveis[0] : null)
+    ?? selectedLaporan;
+  const hasGeolistrikSurveyResult = selectedLaporan?.jenis_laporan === 'geolistrik'
+    && (isTitikHasilSurveiGeolistrik || Boolean(geolistrikSurveyResult?.catatan_hasil || geolistrikSurveyResult?.dokumentasi_survei_url || geolistrikSurveyResult?.dokumentasi_url));
+  const hasilSurveiSudahDisetujui = statusLaporanPublik === 'diterima' || (statusLaporanPublik === 'selesai' && hasGeolistrikSurveyResult);
+  const fotoDetailLaporan = selectedLaporan
+    ? [
+      ...getReportPhotoUrls(selectedLaporan),
+      ...(hasilSurveiSudahDisetujui && (selectedLaporan.dokumentasi_survei_url || selectedLaporan.dokumentasi_url)
+        ? getReportPhotoUrls({ dokumentasi: selectedLaporan.dokumentasi_survei_url || selectedLaporan.dokumentasi_url })
+        : []),
+      ...(isTitikHasilSurveiGeolistrik && selectedLaporan.foto_scan ? getReportPhotoUrls({ foto_scan: selectedLaporan.foto_scan }) : []),
+    ]
+    : [];
 
   const getSumberPelapor = (laporan: any): string => {
     return laporan?.sumber_pelapor || laporan?.jenis_pelapor || laporan?.sumber_laporan || 'Masyarakat';
@@ -857,10 +881,10 @@ export default function PetaInteraktif({
               </div>
               
               <div style={{ padding: '18px 24px', overflowY: 'auto', flex: 1 }}>
-                {getReportPhotoUrls(selectedLaporan).length > 0 ? (
+                {fotoDetailLaporan.length > 0 ? (
                   <div style={{ display: 'flex', gap: 8, marginBottom: 14, overflowX: 'auto' }}>
-                    {getReportPhotoUrls(selectedLaporan).map((url, index) => (
-                      <img key={`${url}-${index}`} src={url} alt={`Foto laporan ${index + 1}`} loading="lazy" style={{ flex: '0 0 auto', width: 160, height: 116, objectFit: 'cover', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f1f5f9' }} />
+                    {fotoDetailLaporan.map((url, index) => (
+                      <img key={`${url}-${index}`} src={url} alt={`Dokumentasi laporan ${index + 1}`} loading="lazy" style={{ flex: '0 0 auto', width: 160, height: 116, objectFit: 'cover', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f1f5f9' }} />
                     ))}
                   </div>
                 ) : (
@@ -930,6 +954,48 @@ export default function PetaInteraktif({
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>{selectedLaporan.nama_desa || (typeof selectedLaporan.desa === 'object' ? selectedLaporan.desa?.nama_desa || selectedLaporan.desa?.nama : selectedLaporan.desa) || '-'}</div>
                   </div>
                 </div>
+
+                {selectedLaporan.jenis_laporan === 'kekeringan'
+                  && ['diterima', 'disetujui', 'selesai', 'sp03', 'approved'].includes(statusLaporanPublik)
+                  && <section style={{ marginTop: 14, padding: 14, border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff' }}>
+                    <h4 style={{ margin: '0 0 6px', color: '#1e40af', fontSize: 15 }}>Ajukan tindak lanjut di titik ini</h4>
+                    <p style={{ margin: '0 0 12px', color: '#475569', fontSize: 13, lineHeight: 1.55 }}>Lokasi pengajuan akan mengikuti titik laporan kekeringan yang telah disetujui.</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
+                      {[
+                        { label: 'Ajukan dropping air', path: '/dashboard/warga/pengajuan/dropping-air' },
+                        { label: 'Ajukan survei geolistrik', path: '/dashboard/warga/pengajuan/geolistrik' },
+                      ].map((action) => <Link key={action.path} href={`${action.path}?laporanKekeringanId=${encodeURIComponent(String(selectedLaporan.id ?? selectedLaporan.id_laporan ?? ''))}`} style={{ display: 'inline-flex', alignItems: 'center', padding: '10px 12px', borderRadius: 8, background: '#1d4ed8', color: '#fff', fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>{action.label}</Link>)}
+                    </div>
+                  </section>}
+
+                {hasGeolistrikSurveyResult && (
+                  <section style={{ gridColumn: '1 / -1', marginTop: 14, padding: 12, border: '1px solid #99f6e4', borderRadius: 10, background: '#f0fdfa' }}>
+                    <Link
+                      href={`/hasil-survei/${encodeURIComponent(String(selectedLaporan.id ?? selectedLaporan.id_laporan ?? ''))}`}
+                      style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '13px 15px', border: '1px solid #0f766e', borderRadius: 8, background: '#0f766e', color: '#fff', fontSize: 14, fontWeight: 700, textDecoration: 'none' }}
+                    >
+                      <span>Lihat hasil survei untuk titik ini</span>
+                      <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>›</span>
+                    </Link>
+                  </section>
+                )}
+
+                {hasilSurveiSudahDisetujui && (selectedLaporan.hasil_survei || selectedLaporan.rekomendasi || selectedLaporan.kondisi_survei) && (
+                  <section style={{ marginTop: 16, padding: 14, border: '1px solid #bbf7d0', borderRadius: 10, background: '#f0fdf4' }}>
+                    <h4 style={{ margin: '0 0 9px', color: '#166534', fontSize: 14 }}>Hasil survei yang telah disetujui</h4>
+                    {selectedLaporan.tanggal_survei && <div style={{ marginBottom: 7, color: '#64748b', fontSize: 11 }}>Tanggal survei: {formatTanggalLaporan(selectedLaporan.tanggal_survei)}</div>}
+                    {selectedLaporan.kondisi_survei && <div style={{ marginBottom: 7, color: '#334155', fontSize: 12 }}><strong>Kondisi:</strong> {selectedLaporan.kondisi_survei}</div>}
+                    {selectedLaporan.hasil_survei && <p style={{ margin: '7px 0', color: '#334155', fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{selectedLaporan.hasil_survei}</p>}
+                    {selectedLaporan.rekomendasi && <p style={{ margin: '7px 0 0', color: '#334155', fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><strong>Rekomendasi:</strong> {selectedLaporan.rekomendasi}</p>}
+                  </section>
+                )}
+
+                {(statusLaporanPublik === 'ditolak' || hasilSurveiSudahDisetujui) && selectedLaporan.pesan_feedback && (
+                  <section style={{ marginTop: 12, padding: 12, border: `1px solid ${statusLaporanPublik === 'ditolak' ? '#fecaca' : '#bfdbfe'}`, borderRadius: 9, background: statusLaporanPublik === 'ditolak' ? '#fef2f2' : '#eff6ff' }}>
+                    <div style={{ marginBottom: 4, color: statusLaporanPublik === 'ditolak' ? '#991b1b' : '#1d4ed8', fontSize: 12, fontWeight: 750 }}>{statusLaporanPublik === 'ditolak' ? 'Feedback admin' : 'Catatan admin untuk pelapor'}</div>
+                    <div style={{ color: '#334155', fontSize: 12, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{selectedLaporan.pesan_feedback}</div>
+                  </section>
+                )}
               </div>
 
               <div style={{ padding: '16px 20px', borderTop: '1px solid #eee', background: '#f8fafc', display: 'flex', justifyContent: 'flex-end' }}>

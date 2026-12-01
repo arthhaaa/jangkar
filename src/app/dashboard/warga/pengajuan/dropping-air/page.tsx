@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import ImageUploadField from "@/components/ImageUploadField";
+import { loadApprovedDroughtReport, type ApprovedDroughtReport } from "@/lib/approved-drought-followup";
 import {
   FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Droplets, CheckCircle2
 } from "lucide-react";
@@ -56,6 +57,19 @@ export default function DroppingAirPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
+  const [linkedReport, setLinkedReport] = useState<ApprovedDroughtReport | null>(null);
+  const [followupRequested, setFollowupRequested] = useState(false);
+
+  useEffect(() => {
+    const reportId = new URLSearchParams(window.location.search).get("laporanKekeringanId");
+    if (!reportId) return;
+    setFollowupRequested(true);
+    loadApprovedDroughtReport(reportId).then((report) => {
+      setLinkedReport(report);
+      setForm((previous) => ({ ...previous, lokasi: report.coordinates, id_desa: report.villageId, kecamatan: report.district, dusun: report.address }));
+      setWilayah({ kecamatan: report.district, desa: report.village });
+    }).catch((error: Error) => setErrorMsg(error.message));
+  }, []);
 
   // ✅ PENGECEKAN LOGIN SAAT HALAMAN DIBUKA
   useEffect(() => {
@@ -156,6 +170,7 @@ export default function DroppingAirPage() {
   const handleSubmit = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
+    if (followupRequested && !linkedReport) return setErrorMsg("Laporan kekeringan asal belum berhasil diverifikasi. Muat ulang halaman atau buka kembali dari detail laporan.");
 
     if (!form.nama_pelapor.trim()) return setErrorMsg("Nama pelapor wajib diisi.");
     if (!form.kontak_pelapor.trim()) return setErrorMsg("Kontak wajib diisi.");
@@ -183,6 +198,7 @@ export default function DroppingAirPage() {
     fd.append("volume_air", String(form.volume_air));
     fd.append("id_desa", form.id_desa);
     fd.append("alamat_lokasi", alamat_lokasi);
+    if (linkedReport) fd.append("laporan_kekeringan_id", linkedReport.id);
     
     // Format koordinat sesuai backend
     fd.append("lokasi[type]", "Point");
@@ -286,7 +302,7 @@ export default function DroppingAirPage() {
                 </div>
               </div>
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Waktu Registrasi</label>
+                <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Waktu pengajuan</label>
                 <div style={{ display: "flex", alignItems: "center", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "12px 14px", gap: "10px" }}><Clock size={16} color="#94a3b8" /><span style={{ fontSize: "13px", color: "#334155", fontWeight: 500 }}>{currentTime}</span></div>
               </div>
             </div>
@@ -379,9 +395,7 @@ export default function DroppingAirPage() {
               </div>
             </div>
 
-            <div style={{ width: "100%", height: "350px", borderRadius: "12px", overflow: "hidden", border: "1px solid #e2e8f0", position: "relative" }}>
-              <PetaFormLokasi lokasi={form.lokasi} onLocationSelect={handleLocationSelect} />
-            </div>
+            {linkedReport ? <div style={{ padding: 16, border: "1px solid #bfdbfe", borderRadius: 12, background: "#eff6ff", color: "#1e3a8a", lineHeight: 1.6 }}><strong>Lokasi mengikuti laporan kekeringan</strong><div>Nomor tiket: {linkedReport.ticket}</div><div>{linkedReport.address || `Kec. ${wilayah.kecamatan}, Desa ${wilayah.desa}`}</div></div> : <div style={{ width: "100%", height: "350px", borderRadius: "12px", overflow: "hidden", border: "1px solid #e2e8f0", position: "relative" }}><PetaFormLokasi lokasi={form.lokasi} onLocationSelect={handleLocationSelect} /></div>}
 
             <div style={{ backgroundColor: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "12px", padding: "16px" }}>
               <p style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a", margin: 0 }}>
@@ -394,19 +408,19 @@ export default function DroppingAirPage() {
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "8px" }}>
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Dusun / Jalan <span style={{ color: "#ef4444" }}>*</span></label>
+                <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Alamat <span style={{ color: "#ef4444" }}>*</span></label>
                 <div style={{ position: "relative" }}>
                   <div style={{ position: "absolute", top: 0, bottom: 0, left: "14px", display: "flex", alignItems: "center", pointerEvents: "none" }}><Home size={16} color="#94a3b8" /></div>
-                  <input type="text" placeholder="Cth: Dusun Krajan" value={form.dusun} onChange={(e) => setForm({ ...form, dusun: e.target.value })} style={{ width: "100%", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px 12px 40px", outline: "none" }} />
+                  <input type="text" placeholder="Cth: Dusun Krajan" value={form.dusun} readOnly={Boolean(linkedReport)} onChange={(e) => setForm({ ...form, dusun: e.target.value })} style={{ width: "100%", backgroundColor: linkedReport ? "#f1f5f9" : "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px 12px 40px", outline: "none" }} />
                 </div>
               </div>
               <div>
                 <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>RT / RW</label>
-                <input type="text" placeholder="Cth: 001/002" value={form.rtrw} onChange={(e) => setForm({ ...form, rtrw: e.target.value })} style={{ width: "100%", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px", outline: "none" }} />
+                <input type="text" placeholder="Cth: 001/002" value={form.rtrw} readOnly={Boolean(linkedReport)} onChange={(e) => setForm({ ...form, rtrw: e.target.value })} style={{ width: "100%", backgroundColor: linkedReport ? "#f1f5f9" : "#f8fafc", border: "1px solid #e2e8f0", fontSize: "14px", borderRadius: "10px", padding: "12px 14px", outline: "none" }} />
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "auto" }}>
+            {!linkedReport && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "auto" }}>
               <button type="button" onClick={ambilLokasiSaya} disabled={isLocating} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", backgroundColor: isLocating ? "#e2e8f0" : "#eff6ff", color: isLocating ? "#94a3b8" : "#1d4ed8", fontWeight: "bold", fontSize: "13px", padding: "12px", borderRadius: "8px", border: "1px solid #bfdbfe", cursor: isLocating ? "not-allowed" : "pointer" }}>
                 {isLocating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />} 
                 {isLocating ? "Mencari..." : "Pusatkan ke Saya"}
@@ -414,7 +428,7 @@ export default function DroppingAirPage() {
               <button type="button" onClick={() => { setForm((f) => ({ ...f, lokasi: null, id_desa: "" })); setWilayah({ kecamatan: "-", desa: "-" }); setErrorMsg(null); }} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", backgroundColor: "#f9fafb", color: "#374151", fontWeight: "bold", fontSize: "13px", padding: "12px", borderRadius: "8px", border: "1px solid #e5e7eb", cursor: "pointer" }}>
                 <RefreshCw size={16} /> Reset Marker
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -430,7 +444,7 @@ export default function DroppingAirPage() {
 
           <div style={{ display: "flex", alignItems: "center", gap: "16px", width: "100%", maxWidth: "320px", justifyContent: "flex-end" }}>
             <Link href="/" style={{ flex: 1, textAlign: "center", padding: "12px 24px", fontSize: "14px", fontWeight: 600, color: "#ef4444", backgroundColor: "#fef2f2", border: "1px solid #fecaca", borderRadius: "10px", textDecoration: "none" }}>Batal</Link>
-            <button onClick={handleSubmit} disabled={!isChecked || submitting} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px 24px", fontSize: "14px", fontWeight: 600, color: "#ffffff", backgroundColor: isChecked && !submitting ? "#0d9488" : "#cbd5e1", borderRadius: "10px", border: "none", cursor: isChecked && !submitting ? "pointer" : "not-allowed" }}>
+            <button onClick={handleSubmit} disabled={!isChecked || submitting || (followupRequested && !linkedReport)} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px 24px", fontSize: "14px", fontWeight: 600, color: "#ffffff", backgroundColor: isChecked && !submitting && (!followupRequested || linkedReport) ? "#0d9488" : "#cbd5e1", borderRadius: "10px", border: "none", cursor: isChecked && !submitting && (!followupRequested || linkedReport) ? "pointer" : "not-allowed" }}>
               <Send size={18} /> {submitting ? "Mengirim..." : "Kirim Pengajuan"}
             </button>
           </div>

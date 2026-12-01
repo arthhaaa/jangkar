@@ -55,11 +55,13 @@ function normalizeIds(value: any): string[] {
 
 export function getAssignedPetugasIds(report: any): string[] {
   if (!report || typeof report !== 'object') return [];
+  const latestFeedback = report.latest_feedback
+    ?? report.latestFeedback
+    ?? report.feedback_terakhir
+    ?? report.feedback
+    ?? (Array.isArray(report.feedbacks) ? report.feedbacks[0] : null);
   const feedbackRoots = [
-    report.feedback,
-    report.feedbacks,
-    report.feedback_terakhir,
-    report.latest_feedback,
+    latestFeedback,
     report.validasi,
     report.status_terakhir,
     report.penugasan,

@@ -32,7 +32,13 @@ export async function GET(req: Request) {
 
     // Jika ada ?id=...
     if (id) {
-      const response = await apiClient.get(`/laporan-kekeringan/${id}`, {
+      const jenis = searchParams.get('jenis_laporan') || searchParams.get('jenis') || 'kekeringan';
+      const endpoint = jenis === 'geolistrik'
+        ? `/laporan-geolistrik/${encodeURIComponent(id)}`
+        : jenis === 'droping'
+          ? `/laporan-droping-air/${encodeURIComponent(id)}`
+          : `/laporan-kekeringan/${encodeURIComponent(id)}`;
+      const response = await apiClient.get(endpoint, {
         headers: { Authorization: `Bearer ${token}` }
       });
       return NextResponse.json(response.data);
@@ -40,8 +46,12 @@ export async function GET(req: Request) {
 
     // Endpoint peta mengembalikan laporan yang memiliki geometri sebagai GeoJSON.
     const authHeaders = { Authorization: `Bearer ${token}` };
-    const [response, kekeringanResponse, droppingResponse, geolistrikResponse] = await Promise.all([
+    const [response, geolistrikMapResponse, kekeringanResponse, droppingResponse, geolistrikResponse] = await Promise.all([
       apiClient.get('/peta/laporan-daerah'),
+      apiClient.get('/peta/sebaran-mata-air').catch((error) => {
+        console.error('Gagal memuat sebaran laporan dan hasil survei geolistrik:', error.response?.data || error.message);
+        return null;
+      }),
       apiClient.get('/laporan-kekeringan', { headers: authHeaders }).catch((error) => {
         console.error('Gagal memuat detail penugasan kekeringan:', error.response?.data || error.message);
         return null;
@@ -79,11 +89,14 @@ export async function GET(req: Request) {
       });
     };
 
+    // Daftar laporan pada endpoint ini telah difilter backend untuk akun petugas.
+    // Keanggotaan daftar lebih tepercaya daripada membandingkan ID yang mungkin dimasking.
     const mergeAssignments = (features: any[], reports: Map<string, any>) => features.map((feature: any) => {
       const report = reports.get(String(feature.id ?? feature.id_laporan));
       const merged = {
         ...feature,
         ...report,
+        is_tugas_petugas: Boolean(report),
         jenis_laporan: feature.jenis_laporan,
         koordinat: feature.koordinat,
         petugas_ids: report?.petugas_ids ?? report?.assigned_petugas_ids ?? report?.petugas_ditugaskan_ids ?? report?.petugas ?? feature.petugas_ids,
@@ -96,11 +109,47 @@ export async function GET(req: Request) {
     });
     const kekeringan = mergeAssignments(parseFeatures(layers.kekeringan, 'kekeringan'), kekeringanById);
     const droping = mergeAssignments(parseFeatures(layers.droping_air, 'droping'), droppingById);
-    const geolistrik = extractReportRows(geolistrikResponse).flatMap((report: any) => {
+    const geolistrikDetails = new Map<string, any>(extractReportRows(geolistrikResponse)
+      .filter((report: any) => report?.id != null)
+      .map((report: any) => [String(report.id), report]));
+    const publicGeolistrikFeatures = geolistrikMapResponse?.data?.features;
+    const geolistrik = (Array.isArray(publicGeolistrikFeatures) ? publicGeolistrikFeatures : []).flatMap((feature: any) => {
+      const properties = feature?.properties ?? {};
+      const coordinates = feature?.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
+
+      const isSurveyPoint = properties.kategori_geolistrik === 'titik_mata_air'
+        || properties.jenis_laporan === 'survei_geolistrik';
+      const id = properties.id ?? feature.id;
+      const report = !isSurveyPoint && id != null ? geolistrikDetails.get(String(id)) : null;
+      const merged = {
+        ...properties,
+        ...report,
+        id: id == null ? undefined : String(id),
+        alamat_lokasi: properties.alamat_lokasi
+          ?? (isSurveyPoint ? `Titik hasil survei${properties.desa ? ` · ${properties.desa}` : ''}` : undefined),
+        nama_pelapor: properties.nama_pelapor ?? properties.pemohon ?? properties.nama,
+        nama_petugas_survei: properties.nama_petugas ?? properties.nama_petugas_survei,
+        status_laporan: isSurveyPoint ? 'selesai' : properties.status_laporan ?? properties.status,
+        status_efektif: isSurveyPoint ? 'selesai' : properties.status_efektif ?? properties.status,
+        jenis_laporan: 'geolistrik',
+        is_hasil_survei_geolistrik: isSurveyPoint,
+        is_sudah_disurvei: isSurveyPoint || Boolean(report?.latest_survei || report?.latestSurvei || report?.surveis?.length),
+        is_tugas_petugas: !isSurveyPoint && Boolean(report),
+        koordinat: coordinates,
+      };
+      const assignedIds = getAssignedPetugasIds(merged);
+      return [assignedIds.length ? { ...merged, petugas_ids: assignedIds } : merged];
+    });
+
+    // Laporan lama yang belum masuk layer publik tetap ditampilkan jika memang ditugaskan.
+    const publicReportIds = new Set(geolistrik.filter((item: any) => !item.is_hasil_survei_geolistrik).map((item: any) => String(item.id)));
+    const assignedGeolistrikFallback = extractReportRows(geolistrikResponse).flatMap((report: any) => {
       const coordinates = parseReportCoordinates(report);
-      if (!coordinates) return [];
+      if (!coordinates || publicReportIds.has(String(report.id))) return [];
       const merged = {
         ...report,
+        is_tugas_petugas: true,
         jenis_laporan: 'geolistrik',
         koordinat: coordinates,
         petugas_ids: report.petugas_ids ?? report.assigned_petugas_ids ?? report.petugas_ditugaskan_ids ?? report.petugas,
@@ -110,6 +159,7 @@ export async function GET(req: Request) {
       const assignedIds = getAssignedPetugasIds(merged);
       return [assignedIds.length ? { ...merged, petugas_ids: assignedIds } : merged];
     });
+    geolistrik.push(...assignedGeolistrikFallback);
 
     return NextResponse.json({
       kekeringan,

@@ -13,18 +13,19 @@ const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
 
 function toPublicFileUrl(value: any): string | null {
   if (value && typeof value === 'object') {
-    return toPublicFileUrl(value.url_foto ?? value.url ?? value.file_url ?? value.path ?? value.file_path ?? value.foto ?? value.dokumentasi)
+    return toPublicFileUrl(value.url_file ?? value.url_foto ?? value.url ?? value.file_url ?? value.path ?? value.file_path ?? value.foto ?? value.dokumentasi)
   }
   if (typeof value !== 'string' || !value.trim()) return null
   const path = value.trim()
   if (/^(https?:|data:|blob:)/i.test(path)) return path
   const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1'
   const base = apiBase.replace(/\/api(?:\/v\d+)?\/?$/i, '').replace(/\/$/, '')
-  return `${base}/${path.replace(/^\/+/, '')}`
+  const normalized = path.replace(/^\/+/, '')
+  return `${base}/${normalized.startsWith('storage/') ? normalized : `storage/${normalized}`}`
 }
 
 function collectReportPhotos(report: any): string[] {
-  const values = [report?.foto, report?.["foto[]"], report?.fotos, report?.photos, report?.foto_url, report?.url_foto, report?.foto_laporan, report?.dokumentasi, report?.gambar, report?.lampiran_foto]
+  const values = [report?.foto, report?.["foto[]"], report?.fotos, report?.photos, report?.foto_url, report?.url_foto, report?.foto_laporan, report?.foto_scan, report?.dokumentasi_url, report?.dokumentasi, report?.foto_hasil, report?.gambar, report?.lampiran_foto, report?.lampiran]
   const urls = values.flatMap((value) => {
     let parsed = value
     if (typeof parsed === 'string' && /^[\[{]/.test(parsed.trim())) {
@@ -36,7 +37,8 @@ function collectReportPhotos(report: any): string[] {
 }
 
 function getAssignmentPdf(report: any): string | null {
-  const roots = [report, report?.feedback, report?.feedback_terakhir, report?.latest_feedback, report?.validasi, report?.status_terakhir].filter(Boolean)
+  const feedbacks = Array.isArray(report?.feedbacks) ? report.feedbacks : []
+  const roots = [report, report?.feedback, ...feedbacks, report?.feedback_terakhir, report?.latest_feedback, report?.validasi, report?.status_terakhir, report?.penugasan, report?.assignment].filter(Boolean)
   for (const root of roots) {
     const direct = [root.surat_tugas_url, root.url_surat_tugas, root.file_surat_tugas, root.surat_tugas]
       .map(toPublicFileUrl).find(Boolean)
@@ -48,7 +50,7 @@ function getAssignmentPdf(report: any): string | null {
     }
     const list = Array.isArray(attachments) ? attachments : attachments ? [attachments] : []
     const pdf = list.find((file: any) => {
-      const url = typeof file === 'string' ? file : file?.url ?? file?.file_url ?? file?.path ?? file?.file_path ?? file?.nama_file
+      const url = typeof file === 'string' ? file : file?.url_file ?? file?.url ?? file?.file_url ?? file?.path ?? file?.file_path ?? file?.nama_file
       const mime = String(file?.mime_type ?? file?.mime ?? file?.type ?? '').toLowerCase()
       return mime.includes('pdf') || String(url ?? '').toLowerCase().split('?')[0].endsWith('.pdf')
     })
@@ -62,6 +64,7 @@ export default function PetugasLapanganPage() {
   const [laporanList, setLaporanList] = useState<any[]>([]);
   const [surveiList, setSurveiList] = useState<any[]>([]); // ✅ State untuk daftar survei
   const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null);
+  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
   const [targetLocation, setTargetLocation] = useState<[number, number] | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -70,7 +73,10 @@ export default function PetugasLapanganPage() {
     const fetchData = async () => {
       try {
         // 1. Ambil data laporan (titik peta)
-        const resLaporan = await fetch('/api/petugas-laporan', { cache: 'no-store' });
+        const [resLaporan, resSurvei] = await Promise.all([
+          fetch('/api/petugas-laporan', { cache: 'no-store' }),
+          fetch('/api/petugas-laporan?cek_survei=true', { cache: 'no-store' }),
+        ]);
         if (!resLaporan.ok) {
           const errorData = await resLaporan.json().catch(() => null);
           throw new Error(errorData?.message || `Gagal mengambil data laporan (${resLaporan.status})`);
@@ -78,22 +84,13 @@ export default function PetugasLapanganPage() {
         const dataLaporan = await resLaporan.json();
 
         // 2. Ambil data survei yang sudah diinput
-        const resSurvei = await fetch('/api/petugas-laporan?cek_survei=true', { cache: 'no-store' });
         let dataSurvei = [];
         if (resSurvei.ok) {
           const jsonSurvei = await resSurvei.json();
           dataSurvei = jsonSurvei.data?.data || jsonSurvei.data || jsonSurvei;
         }
 
-        const resUser = await fetch('/api/auth/me', { cache: 'no-store' });
-        const userJson = resUser.ok ? await resUser.json() : null;
-        const currentUser = userJson?.data?.user ?? userJson?.data?.profile ?? userJson?.data ?? userJson?.user ?? userJson?.profile;
-        const currentUserId = currentUser?.id ?? currentUser?.id_user ?? currentUser?.user_id ?? currentUser?.id_petugas ?? '';
 
-        const belongsToCurrentPetugas = (item: any) => {
-          if (!currentUserId) return false;
-          return getAssignedPetugasIds(item).includes(String(currentUserId));
-        };
 
         // 3. Proses data laporan
         const mapData = (obj: any, jenis: string) => {
@@ -107,7 +104,7 @@ export default function PetugasLapanganPage() {
             return {
               ...item,
               jenis_laporan: jenis,
-              is_tugas_petugas: belongsToCurrentPetugas(item) && !['sp04', 'ditolak', 'rejected'].includes(String(item.status_efektif || item.status_pengaduan || item.status || '').toLowerCase()),
+              is_tugas_petugas: (Boolean(item.is_tugas_petugas) || getAssignedPetugasIds(item).length > 0) && !['sp04', 'ditolak', 'rejected'].includes(String(item.status_efektif || item.status_laporan || item.status_pengaduan || item.status || '').toLowerCase()),
               koordinat: Array.isArray(coords) && coords.length >= 2 ? coords : null
             };
           }).filter((i: any) => i.koordinat !== null);
@@ -143,20 +140,27 @@ export default function PetugasLapanganPage() {
   useEffect(() => {
     if (!selectedLaporan) return;
     const latestReport = laporanList.find((report) => String(report.id) === String(selectedLaporan.id) && report.jenis_laporan === selectedLaporan.jenis_laporan);
-    if (latestReport) setSelectedLaporan(latestReport);
+    if (latestReport) setSelectedLaporan((current: any) => current?.detailLoaded ? { ...latestReport, ...current } : latestReport);
   }, [laporanList]);
 
   const fotoLaporan = selectedLaporan ? collectReportPhotos(selectedLaporan) : [];
   const suratTugasUrl = selectedLaporan ? getAssignmentPdf(selectedLaporan) : null;
+  const alasanPenolakan = selectedLaporan?.latest_feedback?.pesan_feedback
+    || selectedLaporan?.feedback_terakhir?.pesan_feedback
+    || selectedLaporan?.feedbacks?.[0]?.pesan_feedback
+    || '';
 
   const selectedStatus = String(
-    selectedLaporan?.status_efektif || selectedLaporan?.status_pengaduan || selectedLaporan?.status || '',
+    selectedLaporan?.status_efektif || selectedLaporan?.status_laporan || selectedLaporan?.status_pengaduan || selectedLaporan?.status || '',
   ).toLowerCase();
   const isLaporanDitolak = ['sp04', 'ditolak', 'rejected'].includes(selectedStatus);
-  const isStatusDisetujui = ['sp02', 'diproses', 'proses', 'sp03', 'diterima', 'diterima_awal', 'disetujui', 'approved', 'selesai'].includes(selectedStatus);
+  const isStatusDisetujui = ['sp02', 'diproses', 'proses', 'sp03', 'diterima', 'diterima_awal', 'dalam_survei', 'disetujui', 'approved', 'selesai'].includes(selectedStatus);
+  const isSurveyCompleted = Boolean(selectedLaporan?.is_hasil_survei_geolistrik || selectedLaporan?.is_sudah_disurvei || selectedStatus === 'selesai');
   const isLaporanDisetujui = Boolean(selectedLaporan?.is_tugas_petugas) && !isLaporanDitolak;
   const selectedStatusLabel = isLaporanDitolak
     ? 'Ditolak'
+    : isSurveyCompleted
+      ? 'Sudah disurvei'
     : isStatusDisetujui && ['sp02', 'diproses', 'proses'].includes(selectedStatus)
       ? 'Sedang diproses'
       : isStatusDisetujui && isLaporanDisetujui
@@ -181,6 +185,56 @@ export default function PetugasLapanganPage() {
     }
     setNotificationOpen(false);
     setSelectedLaporan(report);
+    if (report?.jenis_laporan === 'geolistrik') {
+      const isSurveyPoint = Boolean(report?.is_hasil_survei_geolistrik);
+      const markerId = String(report.id);
+      const reportId = String(isSurveyPoint ? report.id_laporan_geolistrik ?? '' : report.id);
+      if (!reportId) return;
+      setDetailLoadingId(reportId);
+      void fetch(`/api/petugas-laporan?id=${encodeURIComponent(reportId)}&jenis_laporan=geolistrik`, { cache: 'no-store' })
+        .then(async (response) => {
+          if (!response.ok) throw new Error('Detail laporan Geolistrik tidak berhasil dimuat.');
+          const payload = await response.json();
+          const detail = payload?.data ?? payload;
+          setSelectedLaporan((current: any) => {
+            if (!current || String(current.id) !== markerId || current.jenis_laporan !== 'geolistrik') return current;
+            const pelapor = detail?.pelapor ?? {};
+            const desa = detail?.desa ?? {};
+            const surveiList = Array.isArray(detail?.surveis) ? detail.surveis : [];
+            const selectedSurvei = isSurveyPoint
+              ? surveiList.find((survei: any) => String(survei.id) === String(current.id_survei_geolistrik)) ?? surveiList[0]
+              : null;
+            const selectedTitik = selectedSurvei
+              ? (selectedSurvei.titik_mata_air ?? selectedSurvei.titikMataAir ?? []).find((titik: any) => String(titik.id) === markerId)
+              : null;
+            return {
+              ...detail,
+              ...current,
+              detailLoaded: true,
+              id: markerId,
+              id_laporan_geolistrik: reportId,
+              jenis_laporan: 'geolistrik',
+              koordinat: current.koordinat,
+              is_tugas_petugas: current.is_tugas_petugas,
+              is_hasil_survei_geolistrik: isSurveyPoint,
+              is_sudah_disurvei: isSurveyPoint || Boolean(surveiList.length),
+              alamat_lokasi: detail?.alamat_lokasi ?? current.alamat_lokasi,
+              deskripsi: detail?.deskripsi ?? current.deskripsi,
+              foto: detail?.foto ?? current.foto,
+              fotos: detail?.fotos ?? current.fotos,
+              surveis: surveiList,
+              survei_terpilih: selectedSurvei,
+              titik_survei_terpilih: selectedTitik,
+              nama_pelapor: pelapor.nama_panjang ?? current.nama_pelapor,
+              kontak_pelapor: pelapor.no_hp ?? pelapor.email ?? current.kontak_pelapor,
+              nama_desa: desa.nama_desa ?? current.desa,
+              nama_kecamatan: desa.kecamatan?.nama_kecamatan ?? current.kecamatan,
+            };
+          });
+        })
+        .catch((error) => console.error(error))
+        .finally(() => setDetailLoadingId((current) => current === reportId ? null : current));
+    }
   };
 
   if (loading) return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Loader2 className="animate-spin text-blue-600" size={40} /></div>;
@@ -222,11 +276,11 @@ export default function PetugasLapanganPage() {
 
       {/* PANEL DETAIL PETUGAS */}
       {selectedLaporan && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 1400, display: 'grid', placeItems: 'center', padding: 16, background: '#0f172a66' }}>
-        <style>{`@media (max-width: 640px) { .petugas-report-dialog { width: calc(100vw - 20px) !important; max-height: calc(100vh - 20px) !important; } }`}</style>
-        <div role="dialog" aria-modal="true" aria-label="Detail laporan lapangan" className="petugas-report-dialog" style={{ width: 'min(760px, calc(100vw - 32px))', maxHeight: 'min(88vh, 850px)', backgroundColor: '#ffffff', borderRadius: 16, boxShadow: '0 24px 70px rgba(15,23,42,.35)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid #e2e8f0' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 3000, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(15,23,42,.52)' }}>
+        <style>{`.petugas-report-dialog{width:min(94vw,900px);max-height:88vh;border-radius:14px!important;animation:petugasModalIn .2s ease-out}@keyframes petugasModalIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}.petugas-report-body{padding:18px 24px 22px!important}.petugas-report-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:14px 0;border-bottom:1px dashed #cbd5e1}.petugas-report-actions{display:flex;gap:12px;margin-top:8px;align-items:stretch}.petugas-report-actions>a{min-height:54px}@media(max-width:640px){.petugas-report-dialog{width:calc(100vw - 24px)!important;max-height:92vh!important}.petugas-report-body{padding:16px!important}.petugas-report-facts{grid-template-columns:1fr}.petugas-report-actions{flex-direction:column}.petugas-report-actions>a{width:100%;box-sizing:border-box}.petugas-report-photo{height:clamp(150px,38vh,260px)!important}}`}</style>
+        <div role="dialog" aria-modal="true" aria-label="Detail laporan lapangan" className="petugas-report-dialog" style={{ width: 'min(94vw, 900px)', maxHeight: '88vh', backgroundColor: '#ffffff', borderRadius: 14, boxShadow: '0 10px 25px rgba(0,0,0,.22)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid #e2e8f0' }}>
           
-          <div style={{ backgroundColor: '#ffffff', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ backgroundColor: '#f8fafc', padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 'bold', color: '#0f172a' }}>
               <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#ef4444' }}></div>
               #{selectedLaporan.id ? String(selectedLaporan.id).substring(0, 8).toUpperCase() : 'LPR-0000'}
@@ -243,7 +297,7 @@ export default function PetugasLapanganPage() {
             </button>
           </div>
           
-          <div style={{ padding: '0 20px 20px 20px', display: 'flex', flexDirection: 'column', gap: '16px', minHeight: 0, overflowY: 'auto' }}>
+          <div className="petugas-report-body" style={{ padding: '18px 24px 22px', display: 'flex', flexDirection: 'column', gap: '16px', minHeight: 0, overflowY: 'auto' }}>
             
             <div style={{ borderBottom: '1px dashed #cbd5e1', paddingBottom: '12px' }}>
               <h2 style={{ margin: '0 0 4px 0', fontSize: '20px', color: '#0f172a', fontWeight: 500 }}>
@@ -263,7 +317,7 @@ export default function PetugasLapanganPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: fotoLaporan.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr', gap: 8 }}>
                   {fotoLaporan.map((url, index) => (
                     <a key={`${url}-${index}`} href={url} target="_blank" rel="noopener noreferrer" title="Buka foto ukuran penuh" style={{ display: 'block', overflow: 'hidden', borderRadius: 8, border: '1px solid #cbd5e1', background: '#e2e8f0' }}>
-                      <img src={url} alt={`Foto laporan ${index + 1}`} loading="lazy" style={{ display: 'block', width: '100%', height: fotoLaporan.length > 1 ? 132 : 210, objectFit: 'cover' }} />
+                    <img className="petugas-report-photo" src={url} alt={`Foto laporan ${index + 1}`} loading="lazy" style={{ display: 'block', width: '100%', height: fotoLaporan.length > 1 ? 132 : 210, objectFit: 'cover' }} />
                     </a>
                   ))}
                 </div>
@@ -275,7 +329,7 @@ export default function PetugasLapanganPage() {
               {selectedLaporan.deskripsi && <p style={{ margin: '9px 0 0', color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>{selectedLaporan.deskripsi}</p>}
             </section>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', borderBottom: '1px dashed #cbd5e1', paddingBottom: '12px' }}>
+            <div className="petugas-report-facts">
               <div>
                 <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '4px' }}>Pelapor:</div>
                 <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#0f172a' }}>{selectedLaporan.nama_pelapor || "-"}</div>
@@ -291,9 +345,39 @@ export default function PetugasLapanganPage() {
               {selectedLaporan.koordinat ? `Jl. ${selectedLaporan.alamat_lokasi?.split(',')[0] || ''} (${selectedLaporan.koordinat[1].toFixed(4)}, ${selectedLaporan.koordinat[0].toFixed(4)})` : "Koordinat tidak tersedia"}
             </div>
 
+            {detailLoadingId === String(selectedLaporan.id) && <div role="status" style={{ padding: '9px 12px', borderRadius: 8, background: '#eff6ff', color: '#1d4ed8', fontSize: 12 }}>Memuat detail lengkap pengajuan…</div>}
+            {selectedLaporan.jenis_laporan === 'geolistrik' && (selectedLaporan.nama_desa || selectedLaporan.nama_kecamatan || selectedLaporan.tanggal_pelaporan) && (
+              <div className="petugas-report-facts">
+                <div><div style={{ fontSize: 11, color: '#64748b', marginBottom: 4 }}>Desa / Kecamatan</div><div style={{ fontSize: 13, color: '#0f172a', fontWeight: 650 }}>{[selectedLaporan.nama_desa, selectedLaporan.nama_kecamatan].filter(Boolean).join(' · ') || '-'}</div></div>
+                <div><div style={{ fontSize: 11, color: '#64748b', marginBottom: 4 }}>Tanggal pengajuan</div><div style={{ fontSize: 13, color: '#0f172a', fontWeight: 650 }}>{selectedLaporan.tanggal_pelaporan || selectedLaporan.created_at || '-'}</div></div>
+              </div>
+            )}
+
+            {selectedLaporan.jenis_laporan === 'geolistrik' && Array.isArray(selectedLaporan.surveis) && selectedLaporan.surveis.length > 0 && (
+              <section style={{ padding: 14, border: '1px solid #bbf7d0', borderRadius: 10, background: '#f0fdf4' }}>
+                <strong style={{ display: 'block', marginBottom: 8, color: '#166534', fontSize: 13 }}>Riwayat survei Geolistrik</strong>
+                {selectedLaporan.surveis.map((survei: any, index: number) => <div key={survei.id || index} style={{ padding: '9px 0', borderTop: index ? '1px solid #dcfce7' : 0, color: '#334155', fontSize: 12, lineHeight: 1.55 }}>
+                  <div style={{ color: '#64748b', fontSize: 11 }}>{survei.tanggal_survei || '-'} · {survei.petugas?.nama_panjang || 'Petugas lapangan'}</div>
+                  <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{survei.catatan_hasil || 'Tidak ada catatan hasil.'}</div>
+                </div>)}
+              </section>
+            )}
+
+            {selectedLaporan.is_hasil_survei_geolistrik && (
+              <section style={{ padding: 14, border: '1px solid #99f6e4', borderRadius: 10, background: '#f0fdfa' }}>
+                <strong style={{ display: 'block', marginBottom: 8, color: '#0f766e', fontSize: 14 }}>Form hasil survei pada titik ini</strong>
+                {selectedLaporan.survei_terpilih ? <>
+                  <div style={{ marginBottom: 8, color: '#64748b', fontSize: 11 }}>{selectedLaporan.survei_terpilih.tanggal_survei || '-'} · {selectedLaporan.survei_terpilih.petugas?.nama_panjang || selectedLaporan.nama_petugas_survei || 'Petugas lapangan'}</div>
+                  <p style={{ margin: '0 0 10px', color: '#334155', fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{selectedLaporan.survei_terpilih.catatan_hasil || 'Tidak ada catatan hasil survei.'}</p>
+                  {selectedLaporan.titik_survei_terpilih?.keterangan && <div style={{ marginBottom: 10, color: '#334155', fontSize: 12, lineHeight: 1.55 }}><strong>Keterangan titik:</strong> {selectedLaporan.titik_survei_terpilih.keterangan}</div>}
+                  {toPublicFileUrl(selectedLaporan.survei_terpilih.dokumentasi_url || selectedLaporan.survei_terpilih.dokumentasi) && <img src={toPublicFileUrl(selectedLaporan.survei_terpilih.dokumentasi_url || selectedLaporan.survei_terpilih.dokumentasi) || ''} alt="Dokumentasi hasil survei Geolistrik" style={{ display: 'block', width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 8, background: '#e2e8f0' }} />}
+                </> : <div role="status" style={{ color: '#64748b', fontSize: 12 }}>{detailLoadingId ? 'Memuat hasil survei…' : 'Rincian hasil survei belum tersedia.'}</div>}
+              </section>
+            )}
+
             {isLaporanDisetujui ? (
               <>
-              <div style={{ display: 'flex', gap: '12px', marginTop: '10px', alignItems: 'stretch' }}>
+              <div className="petugas-report-actions">
                 {suratTugasUrl ? <a href={suratTugasUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 16px', textDecoration: 'none', color: '#991b1b', boxShadow: '0 1px 3px rgba(0,0,0,.1)', minWidth: 100 }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                   <span style={{ marginTop: 4, fontSize: 11, fontWeight: 750 }}>Buka Surat Tugas</span>
@@ -335,11 +419,16 @@ export default function PetugasLapanganPage() {
               </>
             ) : (
               <div style={{ 
-                marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', 
-                padding: '12px', borderRadius: '6px', fontSize: '14px', fontWeight: 'bold',
-                backgroundColor: isStatusDisetujui ? '#ecfdf5' : '#fef3c7', color: isStatusDisetujui ? '#047857' : '#b45309'
+                marginTop: '10px', display: isLaporanDitolak ? 'block' : 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                padding: isLaporanDitolak ? '0' : '12px', borderRadius: '8px', fontSize: '14px', fontWeight: 'bold',
+                backgroundColor: isLaporanDitolak ? 'transparent' : isStatusDisetujui ? '#ecfdf5' : '#fef3c7', color: isLaporanDitolak ? '#b91c1c' : isStatusDisetujui ? '#047857' : '#b45309'
               }}>
-                {isStatusDisetujui ? 'Laporan sudah disetujui admin, tetapi belum terdeteksi sebagai tugas akun Anda.' : 'Menunggu verifikasi dari Admin.'}
+                {isLaporanDitolak ? (
+                  <>
+                    <strong>Laporan ditolak oleh admin.</strong>
+                    {alasanPenolakan && <div style={{ marginTop: 5, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 8, background: '#fef2f2', color: '#7f1d1d', fontSize: 12, fontWeight: 500, lineHeight: 1.5 }}>{alasanPenolakan}</div>}
+                  </>
+                ) : isSurveyCompleted ? `Titik ini sudah disurvei${selectedLaporan.nama_petugas_survei || selectedLaporan.nama_petugas ? ` oleh ${selectedLaporan.nama_petugas_survei || selectedLaporan.nama_petugas}` : ' oleh petugas lain'}. Titik tetap ditampilkan sebagai informasi.` : selectedStatus === 'diproses' ? 'Laporan ini sedang ditangani petugas lain.' : isStatusDisetujui ? 'Laporan sudah divalidasi admin dan akan ditampilkan sebagai informasi.' : 'Menunggu verifikasi dari Admin.'}
               </div>
             )}
           </div>

@@ -65,19 +65,29 @@ export default function PetugasSurveiPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let userRequest: Promise<any> | null = null;
+    const getUserData = () => {
+      if (!userRequest) {
+        userRequest = fetch("/api/auth/me", { cache: "no-store" })
+          .then((response) => response.ok ? response.json() : null)
+          .catch(() => null);
+      }
+      return userRequest;
+    };
+
     const loadData = async () => {
       try {
         const [reportsResponse, historyResponse, userResponse] = await Promise.all([
           fetch("/api/petugas-laporan", { cache: "no-store" }),
           fetch("/api/petugas-laporan?cek_survei=true", { cache: "no-store" }),
-          fetch("/api/auth/me", { cache: "no-store" }),
+          getUserData(),
         ]);
         if (!reportsResponse.ok) throw new Error("Gagal memuat daftar tugas laporan.");
-        const [reportData, historyData, userData] = await Promise.all([
-          reportsResponse.json(), historyResponse.ok ? historyResponse.json() : Promise.resolve([]), userResponse.ok ? userResponse.json() : Promise.resolve(null),
+        const [reportData, historyData] = await Promise.all([
+          reportsResponse.json(), historyResponse.ok ? historyResponse.json() : Promise.resolve([]),
         ]);
         if (cancelled) return;
-        const currentUser = userData?.data?.user ?? userData?.data?.profile ?? userData?.data ?? userData?.user ?? userData?.profile;
+        const currentUser = userResponse?.data?.user ?? userResponse?.data?.profile ?? userResponse?.data ?? userResponse?.user ?? userResponse?.profile;
         setUserId(currentUser?.id == null && currentUser?.id_user == null && currentUser?.user_id == null && currentUser?.id_petugas == null ? "" : String(currentUser.id ?? currentUser.id_user ?? currentUser.user_id ?? currentUser.id_petugas));
         setLaporanList([
           ...unwrapList(reportData.kekeringan).map((item) => ({ ...item, jenis_laporan: "kekeringan" })),

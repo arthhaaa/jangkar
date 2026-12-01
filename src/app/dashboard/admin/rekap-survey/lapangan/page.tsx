@@ -46,8 +46,9 @@ function AdminRekapSurveyContent() {
   const getFotoUrl = (url: string) => {
     if (!url) return '';
     if (url.startsWith('http')) return url;
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://127.0.0.1:8000';
-    return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+    const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1';
+    const baseUrl = configuredApiUrl.replace(/\/api(?:\/v\d+)?\/?$/i, '').replace(/\/$/, '');
+    return `${baseUrl}/${url.replace(/^\/+/, '')}`;
   };
 
   useEffect(() => {
@@ -223,9 +224,9 @@ function AdminRekapSurveyContent() {
                     <CheckCircle2 size={16} /> Dokumentasi Foto
                   </div>
                   <div style={{ width: '100%', height: '240px', backgroundColor: '#e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-                    {(selectedSurvei.dokumentasi || selectedSurvei.foto) ? (
+                    {(selectedSurvei.dokumentasi_url || selectedSurvei.dokumentasi || selectedSurvei.foto) ? (
                       <img 
-                        src={getFotoUrl(selectedSurvei.dokumentasi || selectedSurvei.foto)} 
+                        src={getFotoUrl(selectedSurvei.dokumentasi_url || selectedSurvei.dokumentasi || selectedSurvei.foto)}
                         alt="Dokumentasi" 
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                         onError={(e) => { (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x200?text=Foto+Tidak+Ditemukan'; }}

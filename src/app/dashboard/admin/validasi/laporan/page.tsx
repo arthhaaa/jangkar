@@ -23,6 +23,7 @@ type Petugas = {
 };
 
 const getStatus = (report: any) => String(report?.status_efektif || report?.status_pengaduan || report?.status || "menunggu").toLowerCase();
+const isFinalReview = (report: any) => report?.jenis_laporan === "kekeringan" && getStatus(report) === "dalam_survei";
 const placeLabel = (value: any) => typeof value === "string" || typeof value === "number"
   ? String(value)
   : value && typeof value === "object"
@@ -41,6 +42,7 @@ const formatReportInputDate = (report: any) => {
 };
 const statusLabel = (report: any) => {
   const status = getStatus(report);
+  if (status === "dalam_survei") return "Menunggu keputusan akhir";
   if (["diterima", "diterima_awal", "disetujui", "approved", "sp03", "selesai"].includes(status)) return "Disetujui";
   if (["ditolak", "rejected", "sp04"].includes(status)) return "Ditolak";
   if (["diproses", "proses", "sp02"].includes(status)) return "Diproses";
@@ -171,6 +173,9 @@ export default function AdminLaporanPage() {
   };
 
   const selectedReportPhotos = selectedLaporan ? collectReportPhotos(selectedLaporan) : [];
+  const selectedSurveyResults = (selectedLaporan?.survei_lapangan || selectedLaporan?.surveiLapangan || [])
+    .slice()
+    .sort((a: any, b: any) => new Date(b.created_at || b.tanggal_survei || 0).getTime() - new Date(a.created_at || a.tanggal_survei || 0).getTime());
 
   const openReport = (report: any) => {
     setNotificationOpen(false);
@@ -212,11 +217,13 @@ export default function AdminLaporanPage() {
 
   const handleValidasi = async (decision: "diterima" | "ditolak") => {
     if (!selectedLaporan) return;
-    if (decision === "diterima" && (selectedPetugas.length < 2 || selectedPetugas.length > 5)) {
+    const tahapFeedback = isFinalReview(selectedLaporan) ? "keputusan_akhir" : "screening_awal";
+    const perluPenugasan = tahapFeedback === "screening_awal" && decision === "diterima";
+    if (perluPenugasan && (selectedPetugas.length < 2 || selectedPetugas.length > 5)) {
       setErrorMsg("Pilih 2 sampai 5 petugas sebelum menyetujui laporan.");
       return;
     }
-    if (decision === "diterima" && !fileSurat) {
+    if (perluPenugasan && !fileSurat) {
       setErrorMsg("Unggah surat tugas sebelum menyetujui laporan.");
       return;
     }
@@ -233,15 +240,18 @@ export default function AdminLaporanPage() {
       formData.append("jenis_laporan", selectedLaporan.jenis_laporan);
       formData.append("laporan_id", String(selectedLaporan.id));
       formData.append("jenis_feedback", decision);
-      formData.append("pesan_feedback", pesanFeedback.trim() || "Laporan disetujui dan petugas ditugaskan.");
-      if (fileSurat) formData.append("surat_tugas", fileSurat);
-      if (decision === "diterima") selectedPetugas.forEach((id) => formData.append("petugas_ids[]", id));
+      formData.append("tahap_feedback", tahapFeedback);
+      formData.append("pesan_feedback", pesanFeedback.trim() || (tahapFeedback === "keputusan_akhir" ? "Hasil survei telah diperiksa dan disetujui admin." : "Laporan lolos validasi awal dan petugas ditugaskan."));
+      if (perluPenugasan && fileSurat) formData.append("surat_tugas", fileSurat);
+      if (perluPenugasan) selectedPetugas.forEach((id) => formData.append("petugas_ids[]", id));
 
       const response = await fetch("/api/admin-validasi", { method: "POST", body: formData });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.message || "Gagal menyimpan validasi.");
 
-      setSuccessMsg(decision === "diterima" ? "Laporan disetujui. Surat tugas dan daftar petugas telah dikirim." : "Laporan berhasil ditolak.");
+      setSuccessMsg(tahapFeedback === "keputusan_akhir"
+        ? decision === "diterima" ? "Hasil survei disetujui dan sekarang dapat dilihat warga serta pengunjung." : "Hasil survei ditolak dan feedback dikirim kepada pelapor."
+        : decision === "diterima" ? "Laporan lolos validasi awal. Surat tugas dan penugasan petugas telah dikirim." : "Laporan ditolak dan feedback dikirim kepada pelapor.");
       setSelectedLaporan(null);
       setSelectedPetugas([]);
       setPesanFeedback("");
@@ -343,6 +353,20 @@ export default function AdminLaporanPage() {
             <div>
             {isPending(selectedLaporan) ? (
               <>
+                {isFinalReview(selectedLaporan) ? (
+                  <section style={{ marginBottom: 16, padding: 13, border: "1px solid #bae6fd", borderRadius: 12, background: "#f0f9ff" }}>
+                    <div style={{ marginBottom: 10, color: "#0c4a6e", fontSize: 14, fontWeight: 750 }}>Hasil survei petugas · menunggu keputusan admin</div>
+                    {selectedSurveyResults.length ? selectedSurveyResults.map((survey: any) => (
+                      <article key={survey.id} style={{ marginTop: 9, padding: 11, border: "1px solid #e0f2fe", borderRadius: 10, background: "white" }}>
+                        <div style={{ color: "#64748b", fontSize: 11 }}>{survey.tanggal_survei ? new Date(survey.tanggal_survei).toLocaleDateString("id-ID") : "Tanggal survei tidak tersedia"} · {survey.petugas?.nama_panjang || survey.nama_petugas || "Petugas lapangan"}</div>
+                        <div style={{ marginTop: 7, color: "#0f172a", fontSize: 12, fontWeight: 700 }}>Kondisi: {survey.kondisi_kekeringan || "-"}</div>
+                        <p style={{ margin: "6px 0 0", color: "#334155", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{survey.hasil_survei || "Tidak ada ringkasan hasil survei."}</p>
+                        {survey.rekomendasi && <p style={{ margin: "6px 0 0", color: "#475569", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}><strong>Rekomendasi:</strong> {survey.rekomendasi}</p>}
+                        {(survey.dokumentasi_url || survey.dokumentasi) && <img src={getFotoUrl(survey.dokumentasi_url || survey.dokumentasi)} alt="Dokumentasi hasil survei" style={{ display: "block", width: "100%", maxHeight: 220, marginTop: 9, borderRadius: 8, background: "#f1f5f9", objectFit: "contain" }} />}
+                      </article>
+                    )) : <div style={{ color: "#64748b", fontSize: 12 }}>Data survei belum tersedia untuk ditinjau.</div>}
+                  </section>
+                ) : (
                 <section style={{ marginBottom: 16 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 7, color: "#0f172a", fontSize: 14, fontWeight: 750 }}><Users size={17} /> Petugas lapangan</div>
@@ -370,12 +394,14 @@ export default function AdminLaporanPage() {
                     <button type="button" onClick={() => setPetugasPage((page) => Math.min(totalPetugasPages - 1, page + 1))} disabled={currentPetugasPage >= totalPetugasPages - 1} aria-label="Halaman petugas berikutnya" style={{ ...pagerButtonStyle, opacity: currentPetugasPage >= totalPetugasPages - 1 ? .45 : 1, cursor: currentPetugasPage >= totalPetugasPages - 1 ? "default" : "pointer" }}>Berikutnya <ChevronRight size={16} /></button>
                   </div>}
                 </section>
+                )}
 
                 <section style={{ marginBottom: 14 }}>
-                  <label htmlFor="catatan-validasi" style={{ ...fieldLabel, display: "block", marginBottom: 6 }}>Instruksi untuk petugas / alasan penolakan</label>
-                  <textarea id="catatan-validasi" value={pesanFeedback} onChange={(event) => setPesanFeedback(event.target.value)} rows={3} placeholder="Contoh: lakukan pengecekan kondisi sumber air di lokasi" style={{ ...inputStyle, resize: "vertical" }} />
+                  <label htmlFor="catatan-validasi" style={{ ...fieldLabel, display: "block", marginBottom: 6 }}>{isFinalReview(selectedLaporan) ? "Catatan untuk pelapor / alasan penolakan hasil" : "Instruksi untuk petugas / alasan penolakan"}</label>
+                  <textarea id="catatan-validasi" value={pesanFeedback} onChange={(event) => setPesanFeedback(event.target.value)} rows={3} placeholder={isFinalReview(selectedLaporan) ? "Catatan ini akan terlihat setelah keputusan akhir; alasan wajib diisi jika hasil ditolak." : "Contoh: lakukan pengecekan kondisi sumber air di lokasi"} style={{ ...inputStyle, resize: "vertical" }} />
                 </section>
 
+                {!isFinalReview(selectedLaporan) && (
                 <section style={{ marginBottom: 16 }}>
                   <div style={{ ...fieldLabel, marginBottom: 6 }}>Surat tugas <span style={{ color: "#dc2626" }}>* wajib saat menyetujui</span></div>
                   <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={(event) => setFileSurat(event.target.files?.[0] || null)} style={{ display: "none" }} />
@@ -385,11 +411,12 @@ export default function AdminLaporanPage() {
                     {fileSurat.type === "application/pdf" ? <iframe src={suratPreviewUrl} title="Pratinjau surat tugas" style={{ display: "block", width: "100%", height: 230, border: 0, borderTop: "1px solid #e2e8f0", background: "white" }} /> : fileSurat.type.startsWith("image/") ? <img src={suratPreviewUrl} alt="Pratinjau foto surat tugas" style={{ display: "block", width: "100%", height: 230, objectFit: "contain", borderTop: "1px solid #e2e8f0", background: "white" }} /> : null}
                   </div>}
                 </section>
+                )}
 
                 {errorMsg && <div role="alert" style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "#fef2f2", color: "#b91c1c", fontSize: 12 }}>{errorMsg}</div>}
                 <div style={{ display: "grid", gridTemplateColumns: "0.8fr 1.2fr", gap: 9 }}>
-                  <button type="button" disabled={isSubmitting} onClick={() => void handleValidasi("ditolak")} style={{ ...buttonStyle, background: "#fff", color: "#b91c1c", border: "1px solid #fecaca" }}>Tolak laporan</button>
-                  <button type="button" disabled={isSubmitting} onClick={() => void handleValidasi("diterima")} style={{ ...buttonStyle, background: "#0d9488", color: "white", border: "1px solid #0d9488" }}>{isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />} Setujui & kirim tugas</button>
+                  <button type="button" disabled={isSubmitting} onClick={() => void handleValidasi("ditolak")} style={{ ...buttonStyle, background: "#fff", color: "#b91c1c", border: "1px solid #fecaca" }}>{isFinalReview(selectedLaporan) ? "Tolak hasil survei" : "Tolak laporan"}</button>
+                  <button type="button" disabled={isSubmitting} onClick={() => void handleValidasi("diterima")} style={{ ...buttonStyle, background: "#0d9488", color: "white", border: "1px solid #0d9488" }}>{isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />} {isFinalReview(selectedLaporan) ? "Setujui & tampilkan hasil" : "Setujui & kirim tugas"}</button>
                 </div>
               </>
             ) : (

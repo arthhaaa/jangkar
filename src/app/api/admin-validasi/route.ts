@@ -9,6 +9,7 @@ export async function POST(req: Request) {
     const jenis_laporan = formData.get('jenis_laporan') as string;
     const laporan_id = formData.get('laporan_id') as string;
     const jenis_feedback = formData.get('jenis_feedback') as string;
+    const tahap_feedback = formData.get('tahap_feedback') as string | null;
     const pesan_feedback = formData.get('pesan_feedback') as string;
     const petugasIds = formData.getAll('petugas_ids[]').map(String).filter(Boolean);
     
@@ -20,7 +21,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
     }
 
-    if (jenis_feedback === 'diterima' && ['kekeringan', 'droping'].includes(jenis_laporan) && (petugasIds.length < 2 || petugasIds.length > 5)) {
+    const perluPenugasan = jenis_laporan === 'droping'
+      || (jenis_laporan === 'kekeringan' && tahap_feedback !== 'keputusan_akhir');
+    if (jenis_feedback === 'diterima' && perluPenugasan && (petugasIds.length < 2 || petugasIds.length > 5)) {
       return NextResponse.json({ message: 'Pilih 2 sampai 5 petugas untuk laporan yang disetujui.' }, { status: 400 });
     }
 
@@ -35,6 +38,7 @@ export async function POST(req: Request) {
     const backendFormData = new FormData();
     backendFormData.append('jenis_feedback', jenis_feedback);
     backendFormData.append('pesan_feedback', pesan_feedback);
+    if (jenis_laporan === 'kekeringan' && tahap_feedback) backendFormData.append('tahap_feedback', tahap_feedback);
     
     // ✅ PERBAIKAN: Gunakan format array 'lampiran[0]'
     if (surat_tugas) {
