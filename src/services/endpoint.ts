@@ -25,6 +25,9 @@ export const ENDPOINTS = {
 
   // ============ SURVEI ============
   SURVEI_LAPANGAN: '/survei-lapangan',
+
+  // ============ ANALISIS POTENSI KEKERINGAN ============
+  ANALISIS_POTENSI_KEKERINGAN: '/analisis-potensi-kekeringan/aktif',
 } as const
 
 // Cookie name untuk menyimpan token Sanctum

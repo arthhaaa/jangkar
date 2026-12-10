@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { MapContainer, TileLayer, GeoJSON, Marker, useMap, ScaleControl, Popup, Pane, useMapEvents, Circle } from 'react-leaflet'
+import { MapContainer, TileLayer, GeoJSON, Marker, ImageOverlay, useMap, ScaleControl, Popup, Pane, useMapEvents, Circle } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import * as turf from '@turf/turf'
@@ -61,6 +61,25 @@ const createCustomIcon = (jenis: string, status: string) => {
 }
 
 type IndicatorKey = 'kekeringan' | 'droping' | 'mataAir' | 'embung';
+interface PotensiKekeringanLegendaItem {
+  kelas: number;
+  label: string;
+  min: number;
+  max: number;
+  rentang_teks: string;
+  warna: string;
+  jumlah_piksel: number;
+  persentase: number;
+}
+interface PotensiKekeringanLayer {
+  kode: string;
+  nama_layer: string;
+  metode_klasifikasi: string;
+  tahun?: number;
+  bounds: [[number, number], [number, number]];
+  image_url: string;
+  legenda: PotensiKekeringanLegendaItem[];
+}
 const indicatorMeta: Record<IndicatorKey, { label: string; color: string }> = {
   kekeringan: { label: 'Sebaran Kekeringan', color: '#ea580c' },
   droping: { label: 'Sebaran Dropping Air', color: '#2563eb' },
@@ -255,6 +274,11 @@ export default function PetaInteraktif({
   const [isPanelOpen, setIsPanelOpen] = useState(true)
   const [isReportLegendExpanded, setIsReportLegendExpanded] = useState(true)
   const [expandedReportLegend, setExpandedReportLegend] = useState<string | null>(null)
+  const [potensiLayer, setPotensiLayer] = useState<PotensiKekeringanLayer | null>(null)
+  const [showPotensiKekeringan, setShowPotensiKekeringan] = useState(true)
+  const [isPotensiLegendExpanded, setIsPotensiLegendExpanded] = useState(true)
+  const [isPotensiDetailExpanded, setIsPotensiDetailExpanded] = useState(false)
+  const [potensiOpacity, setPotensiOpacity] = useState(0.72)
   
   const [selectedKec, setSelectedKec] = useState<string | null>(null)
   const [selectedWilayah, setSelectedWilayah] = useState<{ tipe: 'Kecamatan' | 'Desa'; nama: string; luasMeter: number } | null>(null)
@@ -300,6 +324,10 @@ export default function PetaInteraktif({
     const layer = new URLSearchParams(window.location.search).get('layer')
     if (layer === 'kekeringan' || layer === 'geolistrik' || layer === 'droping') {
       setFilterJenis({ kekeringan: layer === 'kekeringan', geolistrik: layer === 'geolistrik', droping: layer === 'droping' })
+    } else if (layer === 'analisis-kekeringan') {
+      setShowPotensiKekeringan(true)
+      setIsPotensiLegendExpanded(true)
+      setIsPotensiDetailExpanded(true)
     }
   }, [])
 
@@ -357,6 +385,17 @@ export default function PetaInteraktif({
           setIndicatorUnavailable(Array.isArray(json.unavailable) ? json.unavailable : []);
         })
         .catch(() => setIndicatorUnavailable(['kekeringan', 'droping', 'mataAir', 'embung']));
+
+      fetch('/api/peta/potensi-kekeringan', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (json?.success && json.data?.image_url && Array.isArray(json.data?.bounds)) {
+            setPotensiLayer(json.data);
+          } else {
+            setPotensiLayer(null);
+          }
+        })
+        .catch(() => setPotensiLayer(null));
     }
   }, [hideLayerPanel])
 
@@ -743,6 +782,16 @@ export default function PetaInteraktif({
 
         {!hideLayerPanel && (
           <>
+            <Pane name="raster-kekeringan-pane" style={{ zIndex: 405 }}>
+              {showPotensiKekeringan && potensiLayer?.image_url && potensiLayer?.bounds && (
+                <ImageOverlay
+                  url={potensiLayer.image_url}
+                  bounds={potensiLayer.bounds}
+                  opacity={potensiOpacity}
+                />
+              )}
+            </Pane>
+
             <Pane name="desa-pane" style={{ zIndex: 430 }}>
               {showDesa && geoDesa && (
                 <GeoJSON 
@@ -1183,6 +1232,81 @@ export default function PetaInteraktif({
               Tampilkan Semua
             </button>
             </>}
+          </div>
+
+          <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
+
+          <div style={{ marginBottom: 16 }}>
+            <button type="button" aria-expanded={isPotensiLegendExpanded} onClick={() => setIsPotensiLegendExpanded((expanded) => !expanded)} style={{ width: '100%', fontWeight: 700, marginBottom: isPotensiLegendExpanded ? 8 : 0, color: '#333', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: 0, border: 0, background: 'transparent', cursor: 'pointer', font: 'inherit' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Layers size={16} /> Potensi Kekeringan</span>
+              <ChevronDown size={16} style={{ transition: 'transform 0.2s', transform: isPotensiLegendExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+            </button>
+            {isPotensiLegendExpanded && (
+              <>
+                <div style={{ fontSize: 11, color: '#888', marginBottom: 8 }}>Centang untuk menampilkan peta raster. Tekan judul untuk melihat kelas indeks Natural Jenks.</div>
+                <div style={{ marginBottom: 6 }}>
+                  <div className={`filter-row ${showPotensiKekeringan ? 'active' : ''}`} style={{ padding: '8px 7px' }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Tampilkan Analisis Potensi Kekeringan"
+                      checked={showPotensiKekeringan}
+                      onChange={() => setShowPotensiKekeringan((prev) => !prev)}
+                      disabled={!potensiLayer}
+                      style={{ cursor: potensiLayer ? 'pointer' : 'not-allowed' }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <button
+                        type="button"
+                        onClick={() => setIsPotensiDetailExpanded((prev) => !prev)}
+                        aria-expanded={isPotensiDetailExpanded}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: 0, border: 0, background: 'transparent', textAlign: 'left', color: '#111', cursor: 'pointer', font: 'inherit', fontWeight: 650 }}
+                      >
+                        <span>Analisis Potensi Kekeringan</span>
+                        <ChevronDown size={14} aria-hidden="true" style={{ color: '#64748b', transition: 'transform 0.2s', transform: isPotensiDetailExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }} />
+                      </button>
+                      <div style={{ fontSize: 10, color: '#888' }}>
+                        {potensiLayer ? `${potensiLayer.metode_klasifikasi} · ${potensiLayer.legenda.length} kelas` : 'Layer belum tersedia'}
+                      </div>
+                    </div>
+                  </div>
+                  {isPotensiDetailExpanded && potensiLayer && (
+                    <div style={{ margin: '2px 6px 8px 31px', padding: '9px', borderRadius: 7, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                      <div style={{ color: '#64748b', fontSize: 10, fontWeight: 650, marginBottom: 6 }}>
+                        Klasifikasi {potensiLayer.metode_klasifikasi}:
+                      </div>
+                      <div style={{ display: 'grid', gap: 6, color: '#475569', fontSize: 10 }}>
+                        {potensiLayer.legenda.map((item) => (
+                          <div key={item.kelas} style={{ display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+                            <span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: 3, background: item.warna, border: '1px solid rgba(0,0,0,0.15)', marginTop: 2, flexShrink: 0 }} />
+                            <div style={{ lineHeight: 1.35 }}>
+                              <div style={{ fontWeight: 700, color: '#1e293b' }}>
+                                {item.label} <span style={{ fontWeight: 500, color: '#64748b' }}>({item.persentase}%)</span>
+                              </div>
+                              <div style={{ color: '#64748b', fontSize: 10 }}>Indeks: {item.rentang_teks}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed #cbd5e1' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 10, color: '#64748b', marginBottom: 3 }}>
+                          <span>Transparansi</span>
+                          <span>{Math.round(potensiOpacity * 100)}%</span>
+                        </label>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={1}
+                          step={0.05}
+                          value={potensiOpacity}
+                          onChange={(e) => setPotensiOpacity(Number(e.target.value))}
+                          style={{ width: '100%', cursor: 'pointer' }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '12px 0' }} />
