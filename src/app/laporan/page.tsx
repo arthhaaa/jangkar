@@ -10,6 +10,7 @@ import {
 import Navbar from "@/components/Navbar";
 import ImageUploadField from "@/components/ImageUploadField";
 import { notifyReportsUpdated } from "@/lib/report-events";
+import { showPopupNotification } from "@/lib/popup-notifications";
 
 const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
   ssr: false,
@@ -154,7 +155,7 @@ export default function LaporanPage() {
   };
 
   const ambilLokasiSaya = () => {
-    if (!navigator.geolocation) return setErrorMsg("Browser tidak mendukung geolokasi.");
+    if (!navigator.geolocation) { const message = "Browser tidak mendukung geolokasi."; setErrorMsg(message); showPopupNotification('error', message); return; }
     setIsLocating(true);
     setErrorMsg(null);
 
@@ -179,17 +180,17 @@ export default function LaporanPage() {
              handleLocationSelect(lat, lng, { id_desa: String(idDesa), kecamatan: namaKec, desa: namaDesa });
           } else {
              handleLocationSelect(lat, lng, null);
-             setErrorMsg("Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual.");
+             const message = "Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual."; setErrorMsg(message); showPopupNotification('error', message);
           }
         } catch (error: any) {
           handleLocationSelect(lat, lng, null);
-          setErrorMsg("Gagal mendeteksi wilayah. Pastikan koneksi internet stabil.");
+          const message = "Gagal mendeteksi wilayah. Pastikan koneksi internet stabil."; setErrorMsg(message); showPopupNotification('error', message);
         } finally {
           setIsLocating(false);
         }
       },
       (err) => {
-        setErrorMsg("Gagal mengambil lokasi: " + err.message);
+        const message = err.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda lalu coba kembali." : "Gagal mengambil lokasi: " + err.message; setErrorMsg(message); showPopupNotification('error', message);
         setIsLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -239,6 +240,7 @@ export default function LaporanPage() {
 
       notifyReportsUpdated();
       setSuccessMsg("Laporan berhasil dikirim!");
+      showPopupNotification('success', 'Laporan berhasil dikirim dan akan segera ditinjau oleh admin.');
       setForm({ nama_pelapor: "", kontak_pelapor: "", deskripsi: "", kecamatan: "", id_desa: "", dusun: "", rtrw: "", lokasi: null });
       setWilayah({ kecamatan: "-", desa: "-" });
       setFotos([]);

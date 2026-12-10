@@ -97,8 +97,14 @@ export async function POST(req: Request) {
     if (!['adm', 'ptg'].includes(body.id_role)) {
       return NextResponse.json({ success: false, message: 'Superadmin hanya dapat membuat akun admin atau petugas' }, { status: 422 })
     }
-    // Akun admin/petugas tidak memakai lokasi rumah atau titik GPS.
-    delete body.lokasi
+    // Lokasi rumah tidak digunakan untuk akun admin maupun petugas.
+    if (body.id_role === 'adm') {
+      delete body.lokasi
+      delete body.id_desa
+    } else {
+      body.lokasi = null
+      body.id_desa = null
+    }
 
     // PERBAIKAN: Mengubah '/v1/users' menjadi '/admin/users'
     const res = await apiClient.post('/admin/users', body, {

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import KatalogDataPreview from '@/components/KatalogDataPreview'
+import DashboardMapPreview from '@/components/DashboardMapPreview'
 import GeolistrikInfo from '@/components/GeolistrikInfo'
 import {
   MapPin,
@@ -108,22 +109,7 @@ export default function WargaDashboard() {
           </div>
 
           <div className="hero-map">
-            <div className="map-background">
-              <div className="map-grid"></div>
-              <div className="map-pin pin-1">
-                <MapPin size={32} />
-              </div>
-              <div className="map-pin pin-2">
-                <MapPin size={32} />
-              </div>
-              <div className="map-pin pin-3">
-                <MapPin size={32} />
-              </div>
-              <div className="map-info">
-                <strong>JANGKAR Warga</strong>
-                <span>Peta Interaktif Kabupaten Jember</span>
-              </div>
-            </div>
+            <div className="map-background dashboard-map-preview"><DashboardMapPreview /></div>
           </div>
         </div>
 

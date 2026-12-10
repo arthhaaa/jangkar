@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, Loader2, MapPin, Users, X } from "lucide-react";
 import DocumentUploadField from "@/components/DocumentUploadField";
-import { collectReportPhotos } from "@/lib/report-photos";
+import { collectReportPhotos, resolveReportPhotoUrl } from "@/lib/report-photos";
+import { getTeamPetugasNames } from "@/lib/team-petugas";
+import { showPopupNotification } from "@/lib/popup-notifications";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { ssr: false });
 
@@ -32,6 +34,27 @@ const formatStatus = (laporan: any) => {
   if (["sp04", "ditolak", "rejected"].includes(status)) return "Ditolak";
   if (["sp02", "diproses", "proses"].includes(status)) return "Diproses";
   return "Menunggu validasi";
+};
+
+const formatSektor = (laporan: any) => {
+  const raw = laporan?.sektor || laporan?.tujuan_droping?.nama_tujuan || laporan?.tujuan_droping || laporan?.id_tujuan_droping || "";
+  const value = String(raw).toLowerCase();
+  const labels: Record<string, string> = {
+    tda01: "Rumah Tangga",
+    tda02: "Sawah / Kebun",
+    tda03: "Lainnya",
+    tda04: "Peternakan",
+    rumah: "Rumah Tangga",
+    rumah_tangga: "Rumah Tangga",
+    "rumah tangga": "Rumah Tangga",
+    kebun: "Sawah / Kebun",
+    sawah: "Sawah / Kebun",
+    "kebun/tani": "Kebun / Tani",
+    lain: "Lainnya",
+    peternakan: "Peternakan",
+    lainnya: "Lainnya",
+  };
+  return labels[value] || value || "Belum dicantumkan";
 };
 
 function asPoint(raw: any): [number, number] | null {
@@ -103,11 +126,7 @@ export default function AdminPengajuanDroppingPage() {
   useEffect(() => { void fetchData(); }, [fetchData]);
 
   const pendingCount = useMemo(() => laporanList.filter(laporanMasihMenunggu).length, [laporanList]);
-  const getFotoUrl = (url: string) => {
-    if (!url || url.startsWith("http")) return url || "";
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://127.0.0.1:8000";
-    return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
-  };
+  const getFotoUrl = (url: string) => resolveReportPhotoUrl(url);
   const selectedReportPhotos = selectedLaporan ? collectReportPhotos(selectedLaporan) : [];
 
   const togglePetugas = (id: string) => {
@@ -140,20 +159,21 @@ export default function AdminPengajuanDroppingPage() {
       formData.append("jenis_feedback", decision);
       formData.append("pesan_feedback", pesanFeedback.trim() || "Pengajuan disetujui dan petugas ditugaskan.");
       if (fileSurat) formData.append("surat_tugas", fileSurat);
-      if (decision === "diterima") selectedPetugas.forEach((id) => formData.append("petugas_ids[]", id));
+      if (decision === "diterima") formData.append("petugas_ids", JSON.stringify(selectedPetugas));
 
       const response = await fetch("/api/admin-validasi", { method: "POST", body: formData });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.message || "Gagal menyimpan validasi dan penugasan.");
 
-      setSuccessMsg(decision === "diterima" ? "Pengajuan disetujui dan surat tugas dikirim." : "Pengajuan ditolak.");
+      const successMessage = decision === "diterima" ? "Pengajuan disetujui dan surat tugas dikirim." : "Pengajuan ditolak.";
+      setSuccessMsg(successMessage); showPopupNotification('success', successMessage);
       setSelectedLaporan(null);
       setSelectedPetugas([]);
       setPesanFeedback("");
       setFileSurat(null);
       await fetchData();
     } catch (error: any) {
-      setErrorMsg(error.message || "Terjadi kesalahan saat memvalidasi pengajuan.");
+      const message = error.message || "Terjadi kesalahan saat memvalidasi pengajuan."; setErrorMsg(message); showPopupNotification('error', message);
     } finally {
       setIsSubmitting(false);
     }
@@ -184,7 +204,7 @@ export default function AdminPengajuanDroppingPage() {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 18 }}>
             <div>
               <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Validasi Pengajuan</h2>
-              <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>#{selectedLaporan.id}</p>
+              <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>Nomor Tiket: {selectedLaporan.nomor_tiket || selectedLaporan.no_tiket || `#${selectedLaporan.id}`}</p>
             </div>
             <button type="button" aria-label="Tutup detail laporan" title="Tutup detail" onClick={() => setSelectedLaporan(null)} style={{ display: "grid", placeItems: "center", width: 34, height: 34, flexShrink: 0, border: "1px solid #fecaca", borderRadius: 9, background: "#fee2e2", color: "#b91c1c", cursor: "pointer" }}><X size={19} /></button>
           </div>
@@ -194,7 +214,7 @@ export default function AdminPengajuanDroppingPage() {
             <Info label="Wilayah" value={[selectedLaporan.desa, selectedLaporan.kecamatan].filter(Boolean).join(", ") || "-"} />
             <Info label="Pelapor" value={selectedLaporan.nama_pelapor || selectedLaporan.nama || "-"} />
             <Info label="Kontak" value={selectedLaporan.kontak_pelapor || "-"} />
-            <Info label="Sektor" value={selectedLaporan.sektor || selectedLaporan.tujuan_droping || "-"} />
+            <Info label="Sektor pengguna" value={formatSektor(selectedLaporan)} />
             <Info label="Volume" value={selectedLaporan.volume_air ? `${selectedLaporan.volume_air} liter` : "-"} />
           </div>
 
@@ -257,7 +277,7 @@ export default function AdminPengajuanDroppingPage() {
             <section style={{ ...sectionStyle, background: statusLaporan(selectedLaporan).includes("tolak") ? "#fef2f2" : "#f0fdfa", borderRadius: 10, padding: 12 }}>
               <strong style={{ color: "#0f172a" }}>{formatStatus(selectedLaporan)}</strong>
               {selectedLaporan.feedback?.pesan_feedback && <p style={{ color: "#475569", fontSize: 13, marginBottom: 0 }}>{selectedLaporan.feedback.pesan_feedback}</p>}
-              {Array.isArray(selectedLaporan.petugas) && <p style={{ color: "#475569", fontSize: 13, marginBottom: 0 }}>Petugas: {selectedLaporan.petugas.map((person: any) => person.nama_panjang || person.nama).join(", ")}</p>}
+              {getTeamPetugasNames(selectedLaporan).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 9 }} aria-label="Tim petugas">{getTeamPetugasNames(selectedLaporan).map((name, index) => <span key={`${name}-${index}`} style={{ padding: "4px 9px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 11, fontWeight: 700 }}>{name}</span>)}</div>}
             </section>
           )}
 

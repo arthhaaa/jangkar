@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import ImageUploadField from "@/components/ImageUploadField";
 import { notifyReportsUpdated } from "@/lib/report-events";
+import { showPopupNotification } from "@/lib/popup-notifications";
 
 const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
   ssr: false,
@@ -105,8 +106,8 @@ export default function WargaLaporanPage() {
           const user = response.data?.user ?? response.data ?? response.user;
 
           if (user) {
-            let phoneNumber = user.no_hp || "";
-            phoneNumber = phoneNumber.replace(/^0/, "").replace(/^\+?62/, "");
+            let phoneNumber = String(user.no_hp || "").replace(/\D/g, "");
+            phoneNumber = phoneNumber.replace(/^0/, "").replace(/^62/, "").slice(0, 12);
 
             setForm((prev) => ({
               ...prev,
@@ -157,7 +158,7 @@ export default function WargaLaporanPage() {
 
   const ambilLokasiSaya = () => {
     if (!navigator.geolocation) {
-      setErrorMsg("Browser tidak mendukung geolokasi.");
+      setErrorMsg("Browser tidak mendukung geolokasi."); showPopupNotification('error', "Browser tidak mendukung geolokasi.");
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -167,7 +168,7 @@ export default function WargaLaporanPage() {
         setForm((f) => ({ ...f, lokasi: [lat, lng] }));
         resolveWilayah(lat, lng);
       },
-      (err) => setErrorMsg("Gagal mengambil lokasi: " + err.message)
+      (err) => { const message = err.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda lalu coba kembali." : "Gagal mengambil lokasi: " + err.message; setErrorMsg(message); showPopupNotification('error', message); }
     );
   };
 
@@ -213,6 +214,7 @@ export default function WargaLaporanPage() {
 
     if (!form.nama_pelapor.trim()) return setErrorMsg("Nama pelapor wajib diisi.");
     if (!form.kontak_pelapor.trim()) return setErrorMsg("Kontak wajib diisi.");
+    if (form.kontak_pelapor.length > 12) return setErrorMsg("Nomor WhatsApp maksimal 13 angka termasuk awalan 0.");
     if (!form.deskripsi.trim()) return setErrorMsg("Deskripsi wajib diisi.");
     if (!form.lokasi) return setErrorMsg("Silakan tandai lokasi di peta.");
     if (fotos.length === 0) return setErrorMsg("Minimal 1 foto wajib diunggah.");
@@ -222,7 +224,8 @@ export default function WargaLaporanPage() {
     const fd = new FormData();
     fd.append("tanggal_pelaporan", new Date().toISOString());
     fd.append("nama_pelapor", form.nama_pelapor.trim());
-    fd.append("kontak_pelapor", `+62${form.kontak_pelapor.trim()}`);
+    // UI menampilkan +62, sedangkan backend menyimpan format nomor nasional 0xxxxxxxxxx.
+    fd.append("kontak_pelapor", `0${form.kontak_pelapor.trim()}`);
     fd.append("deskripsi", form.deskripsi.trim());
     if (form.id_desa) fd.append("id_desa", form.id_desa); 
     fd.append("alamat_lokasi", alamat_lokasi);
@@ -245,6 +248,7 @@ export default function WargaLaporanPage() {
 
       notifyReportsUpdated();
       setSuccessMsg("Laporan berhasil dikirim!");
+      showPopupNotification('success', 'Laporan berhasil dikirim dan akan segera ditinjau oleh admin.');
       
       setForm((prev) => ({ 
         ...prev, 
@@ -323,10 +327,12 @@ export default function WargaLaporanPage() {
                 <div style={{ display: "flex", alignItems: "center", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", overflow: "hidden" }}>
                   <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: "6px", borderRight: "1px solid #e2e8f0", backgroundColor: "#f1f5f9" }}><Phone size={16} color="#64748b" /><span style={{ fontSize: "14px", fontWeight: 600, color: "#475569" }}>+62</span></div>
                   <input 
-                    type="text" 
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={12}
                     placeholder="81234567890" 
                     value={form.kontak_pelapor} 
-                    onChange={(e) => setForm({ ...form, kontak_pelapor: e.target.value.replace(/\D/g, "") })}
+                    onChange={(e) => setForm({ ...form, kontak_pelapor: e.target.value.replace(/\D/g, "").replace(/^0/, "").replace(/^62/, "").slice(0, 12) })}
                     readOnly={Boolean(form.kontak_pelapor)}
                     disabled={isLoadingUser}
                     style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", padding: "12px", outline: "none", border: "none" }} 

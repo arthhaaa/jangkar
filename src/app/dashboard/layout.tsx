@@ -39,8 +39,8 @@ const MENU_CONFIG: Record<Role, MenuItem[]> = {
   ],
   superadmin: [
     { label: 'Beranda', href: '/dashboard/superadmin' },
-    { label: 'Peta Laporan', href: '/dashboard/superadmin/peta' },
-    { label: 'Laporan Lapangan', href: '/dashboard/superadmin/survei' },
+    { label: 'Peta', href: '/dashboard/superadmin/peta' },
+    { label: 'Laporan', href: '/dashboard/superadmin/survei' },
     { label: 'Manajemen Pengguna', href: '/dashboard/superadmin/users' },
   ],
 }
@@ -505,7 +505,7 @@ export default function DashboardLayout({
           <div className="footer-container">
             <div className="footer-left">
               <div className="footer-logo">
-                <div className="footer-logo-icon">J</div>
+                <Image src="/logo/logo1.png" alt="Logo JANGKAR" width={36} height={42} className="footer-logo-icon" />
                 <h3>JANGKAR</h3>
               </div>
               <p className="footer-desc">

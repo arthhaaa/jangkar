@@ -128,6 +128,10 @@ export default function FormHasilSurveiPage() {
       const data = await res.json();
       
       if (!res.ok) {
+        if (res.status === 422 && (data.duplicate || /survei|survey/i.test(data.message || '') && /sudah|pernah|duplicate|exists|terisi|unik|already/i.test(data.message || ''))) {
+          throw new Error(data.message || "Survei untuk laporan ini sudah dikirim oleh anggota tim. Silakan buka hasil survei, tidak perlu mengirim ulang.");
+        }
+        if (res.status === 422) throw new Error(data.message || "Data survei tidak valid. Pastikan anggota tim belum mengirim survei untuk laporan ini.");
         throw new Error(data.message || "Gagal menyimpan berita acara");
       }
 
@@ -154,7 +158,7 @@ export default function FormHasilSurveiPage() {
             </h1>
             {laporan_id && (
               <p style={{ fontSize: '13px', color: '#64748b', marginTop: '5px' }}>
-                ID Laporan: <span style={{ color: '#2563eb', fontWeight: 'bold' }}>#{laporan_id.substring(0, 8).toUpperCase()}</span>
+                Nomor Tiket: <span style={{ color: '#2563eb', fontWeight: 'bold' }}>#{laporan_id.substring(0, 8).toUpperCase()}</span>
               </p>
             )}
           </div>

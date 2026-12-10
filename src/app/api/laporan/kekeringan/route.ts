@@ -11,7 +11,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Sesi login habis.' }, { status: 401 });
     }
 
-    const laravelRes = await apiClient.post('/v1/laporan-kekeringan', formData, {
+    const laravelRes = await apiClient.post('/laporan-kekeringan', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
         'Authorization': `Bearer ${token}` 

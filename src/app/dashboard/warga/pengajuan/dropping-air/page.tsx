@@ -4,7 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import ImageUploadField from "@/components/ImageUploadField";
+import ModalPopup from "@/components/ModalPopup";
 import { loadApprovedDroughtReport, type ApprovedDroughtReport } from "@/lib/approved-drought-followup";
+import { showPopupNotification } from "@/lib/popup-notifications";
 import {
   FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Droplets, CheckCircle2
 } from "lucide-react";
@@ -20,6 +22,13 @@ const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
 });
 
 type Wilayah = { kecamatan: string; desa: string };
+const DEFAULT_TUJUAN_DROPING_IDS: Record<string, string> = {
+  rumah_tangga: 'TDA01',
+  sawah: 'TDA02',
+  lainnya: 'TDA03',
+  peternakan: 'TDA04',
+};
+const isOwnerWarning = (message: string) => /bukan pemilik laporan|akun ini bukan pemilik|kepemilikan titik laporan/i.test(message);
 
 // Opsi Sektor Pengguna
 const SEKTOR_OPTIONS = [
@@ -56,9 +65,35 @@ export default function DroppingAirPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [ownerWarning, setOwnerWarning] = useState("");
   const [isLocating, setIsLocating] = useState(false);
   const [linkedReport, setLinkedReport] = useState<ApprovedDroughtReport | null>(null);
   const [followupRequested, setFollowupRequested] = useState(false);
+  const [tujuanDropingIds, setTujuanDropingIds] = useState<Record<string, string>>(DEFAULT_TUJUAN_DROPING_IDS);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/tujuan-dropping-air', { cache: 'no-store' })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.message || 'Daftar tujuan dropping air gagal dimuat.');
+        return Array.isArray(payload?.data) ? payload.data : [];
+      })
+      .then((rows: Array<{ id?: string | number; nama_tujuan?: string }>) => {
+        if (!active) return;
+        const ids: Record<string, string> = {};
+        rows.forEach((row) => {
+          const name = String(row.nama_tujuan || '').toLowerCase();
+          const key = name.includes('rumah') ? 'rumah_tangga'
+            : name.includes('kebun') || name.includes('pertanian') ? 'sawah'
+              : name.includes('ternak') ? 'peternakan' : name.includes('lain') ? 'lainnya' : '';
+          if (key && row.id != null) ids[key] = String(row.id);
+        });
+        if (Object.keys(ids).length) setTujuanDropingIds({ ...DEFAULT_TUJUAN_DROPING_IDS, ...ids });
+      })
+      .catch((error) => { if (active) console.error('Gagal memuat master tujuan dropping air:', error); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const reportId = new URLSearchParams(window.location.search).get("laporanKekeringanId");
@@ -68,7 +103,10 @@ export default function DroppingAirPage() {
       setLinkedReport(report);
       setForm((previous) => ({ ...previous, lokasi: report.coordinates, id_desa: report.villageId, kecamatan: report.district, dusun: report.address }));
       setWilayah({ kecamatan: report.district, desa: report.village });
-    }).catch((error: Error) => setErrorMsg(error.message));
+    }).catch((error: Error) => {
+      if (isOwnerWarning(error.message)) setOwnerWarning(error.message);
+      else setErrorMsg(error.message);
+    });
   }, []);
 
   // ✅ PENGECEKAN LOGIN SAAT HALAMAN DIBUKA
@@ -97,7 +135,8 @@ export default function DroppingAirPage() {
         const phoneNumber = String(user.no_hp || "")
           .replace(/\D/g, "")
           .replace(/^0/, "")
-          .replace(/^62/, "");
+          .replace(/^62/, "")
+          .slice(0, 12);
         setForm((prev) => ({
           ...prev,
           nama_pelapor: user.nama_panjang || user.nama || "",
@@ -125,7 +164,7 @@ export default function DroppingAirPage() {
   };
 
   const ambilLokasiSaya = () => {
-    if (!navigator.geolocation) return setErrorMsg("Browser tidak mendukung geolokasi.");
+    if (!navigator.geolocation) { const message = "Browser tidak mendukung geolokasi."; setErrorMsg(message); showPopupNotification('error', message); return; }
     setIsLocating(true);
     setErrorMsg(null);
 
@@ -150,17 +189,17 @@ export default function DroppingAirPage() {
              handleLocationSelect(lat, lng, { id_desa: String(idDesa), kecamatan: namaKec, desa: namaDesa });
           } else {
              handleLocationSelect(lat, lng, null);
-             setErrorMsg("Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual.");
+             const message = "Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual."; setErrorMsg(message); showPopupNotification('error', message);
           }
         } catch (error: any) {
           handleLocationSelect(lat, lng, null);
-          setErrorMsg("Gagal mendeteksi wilayah.");
+          setErrorMsg("Gagal mendeteksi wilayah."); showPopupNotification('error', "Gagal mendeteksi wilayah.");
         } finally {
           setIsLocating(false);
         }
       },
       (err) => {
-        setErrorMsg("Gagal mengambil lokasi: " + err.message);
+        const message = err.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda lalu coba kembali." : "Gagal mengambil lokasi: " + err.message; setErrorMsg(message); showPopupNotification('error', message);
         setIsLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -174,6 +213,7 @@ export default function DroppingAirPage() {
 
     if (!form.nama_pelapor.trim()) return setErrorMsg("Nama pelapor wajib diisi.");
     if (!form.kontak_pelapor.trim()) return setErrorMsg("Kontak wajib diisi.");
+    if (form.kontak_pelapor.length > 12) return setErrorMsg("Nomor WhatsApp maksimal 13 angka termasuk awalan 0.");
     if (!form.deskripsi.trim()) return setErrorMsg("Deskripsi masalah wajib diisi.");
     if (form.sektor === "lainnya" && !form.keterangan_sektor.trim()) return setErrorMsg("Jelaskan sektor lainnya yang membutuhkan dropping air.");
     if (!form.id_desa) return setErrorMsg("Desa wajib dipilih (pastikan titik berada di dalam Jember).");
@@ -184,17 +224,24 @@ export default function DroppingAirPage() {
     if (!isChecked) return setErrorMsg("Anda harus menyetujui pernyataan kebenaran data.");
 
     const alamat_lokasi = [form.dusun, form.rtrw].filter(Boolean).join(", ");
+    const keteranganSektor = form.sektor === "peternakan"
+      ? "Peternakan"
+      : form.sektor === "lainnya"
+        ? form.keterangan_sektor.trim()
+        : "";
+    const tujuanDroping = tujuanDropingIds[form.sektor];
+    if (!tujuanDroping) return setErrorMsg("Pilihan tujuan belum terhubung ke data master. Muat ulang halaman lalu pilih kembali.");
     const deskripsiPengajuan = [
       form.deskripsi.trim(),
-      form.sektor === "lainnya" ? `Keterangan sektor lainnya: ${form.keterangan_sektor.trim()}` : "",
+      keteranganSektor ? `Keterangan sektor tambahan: ${keteranganSektor}` : "",
     ].filter(Boolean).join("\n\n");
     
     const fd = new FormData();
     fd.append("nama_pelapor", form.nama_pelapor.trim());
-    fd.append("kontak_pelapor", form.kontak_pelapor.trim());
+    fd.append("kontak_pelapor", `0${form.kontak_pelapor.trim()}`);
     fd.append("deskripsi", deskripsiPengajuan);
-    fd.append("sektor", form.sektor);
-    if (form.sektor === "lainnya") fd.append("keterangan_sektor", form.keterangan_sektor.trim());
+    // Kirim ID record dari master tujuan-droping-air (contoh: TDA01).
+    fd.append("id_tujuan_droping", tujuanDroping);
     fd.append("volume_air", String(form.volume_air));
     fd.append("id_desa", form.id_desa);
     fd.append("alamat_lokasi", alamat_lokasi);
@@ -220,12 +267,14 @@ export default function DroppingAirPage() {
       if (!res.ok) throw new Error(data?.message || "Gagal mengirim pengajuan.");
 
       setSuccessMsg("Pengajuan Dropping Air berhasil dikirim! Mohon tunggu verifikasi petugas.");
+      showPopupNotification('success', "Pengajuan Dropping Air berhasil dikirim! Mohon tunggu verifikasi petugas.");
       setForm((prev) => ({ ...prev, deskripsi: "", sektor: "rumah_tangga", keterangan_sektor: "", volume_air: 5000, kecamatan: "", id_desa: "", dusun: "", rtrw: "", lokasi: null }));
       setWilayah({ kecamatan: "-", desa: "-" });
       setFotos([]);
       setIsChecked(false);
     } catch (err: any) {
-      setErrorMsg(err.message || "Terjadi kesalahan saat mengirim.");
+      if (isOwnerWarning(String(err.message || ""))) setOwnerWarning(err.message);
+      else setErrorMsg(err.message || "Terjadi kesalahan saat mengirim.");
     } finally {
       setSubmitting(false);
     }
@@ -298,7 +347,7 @@ export default function DroppingAirPage() {
                 <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Kontak WhatsApp <span style={{ color: "#ef4444" }}>*</span></label>
                 <div style={{ display: "flex", alignItems: "center", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", overflow: "hidden" }}>
                   <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: "6px", borderRight: "1px solid #e2e8f0", backgroundColor: "#f1f5f9" }}><Phone size={16} color="#64748b" /><span style={{ fontSize: "14px", fontWeight: 600, color: "#475569" }}>+62</span></div>
-                  <input type="text" placeholder="81234567890" value={form.kontak_pelapor} onChange={(e) => setForm({ ...form, kontak_pelapor: e.target.value.replace(/\D/g, "") })} readOnly={Boolean(form.kontak_pelapor)} style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", padding: "12px", outline: "none", border: "none" }} />
+                  <input type="tel" inputMode="numeric" maxLength={12} placeholder="81234567890" value={form.kontak_pelapor} onChange={(e) => setForm({ ...form, kontak_pelapor: e.target.value.replace(/\D/g, "").replace(/^0/, "").replace(/^62/, "").slice(0, 12) })} readOnly={Boolean(form.kontak_pelapor)} style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", padding: "12px", outline: "none", border: "none" }} />
                 </div>
               </div>
               <div>
@@ -315,16 +364,19 @@ export default function DroppingAirPage() {
             {/* ✅ SEKTOR PENGGUNA */}
             <div>
               <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "12px", display: "block" }}>Sektor Pengguna Utama <span style={{ color: "#ef4444" }}>*</span></label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div role="radiogroup" aria-label="Pilih sektor pengguna utama" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                 {SEKTOR_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
                   const isSelected = form.sektor === opt.id;
                   return (
-                    <div 
+                    <button
+                      type="button"
                       key={opt.id} 
+                      role="radio"
+                      aria-checked={isSelected}
                       onClick={() => setForm((prev) => ({ ...prev, sektor: opt.id, keterangan_sektor: opt.id === "lainnya" ? prev.keterangan_sektor : "" }))}
                       style={{ 
-                        padding: "12px", borderRadius: "10px", cursor: "pointer", border: `2px solid ${isSelected ? "#0d9488" : "#e2e8f0"}`,
+                        width: "100%", textAlign: "left", fontFamily: "inherit", padding: "12px", borderRadius: "10px", cursor: "pointer", border: `2px solid ${isSelected ? "#0d9488" : "#e2e8f0"}`,
                         backgroundColor: isSelected ? "#f0fdfa" : "white", display: "flex", alignItems: "flex-start", gap: "10px", transition: "all 0.2s"
                       }}
                     >
@@ -338,10 +390,13 @@ export default function DroppingAirPage() {
                         </div>
                         <span style={{ fontSize: "11px", color: "#64748b", lineHeight: 1.4, display: "block", marginTop: "2px" }}>{opt.desc}</span>
                       </div>
-                    </div>
+                    </button>
                   )
                 })}
               </div>
+              <p role="status" style={{ margin: "8px 0 0", color: "#0f766e", fontSize: 12, fontWeight: 650 }}>
+                Sektor dipilih: {SEKTOR_OPTIONS.find((option) => option.id === form.sektor)?.label || "Belum dipilih"}
+              </p>
             </div>
 
             {/* ✅ VOLUME AIR */}
@@ -453,6 +508,7 @@ export default function DroppingAirPage() {
         {errorMsg && <div style={{ backgroundColor: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", padding: "12px 16px", borderRadius: "8px", fontSize: "13px" }}>{errorMsg}</div>}
         {successMsg && <div style={{ backgroundColor: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", padding: "12px 16px", borderRadius: "8px", fontSize: "13px" }}>{successMsg}</div>}
       </div>
+      <ModalPopup isOpen={Boolean(ownerWarning)} onClose={() => setOwnerWarning("")} title={ownerWarning} type="error" />
     </div>
   );
 }

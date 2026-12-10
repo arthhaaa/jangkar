@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Eye, X } from 'lucide-react'
+import { getTeamPetugasNames } from '@/lib/team-petugas'
+import { resolveReportPhotoUrl } from '@/lib/report-photos'
 
 type Survey = Record<string, any> & { id: string | number; jenis_survei: string }
 type FilterType = 'semua' | 'kekeringan' | 'droping' | 'geolistrik'
@@ -109,12 +111,12 @@ export default function SuperadminHasilSurveiPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14, padding: 22 }}>
             <Detail label="Jenis Survei" value={typeLabel(selected.jenis_survei)} />
             <Detail label="Tanggal Survei" value={display(selected.tanggal_survei, selected.created_at)} />
-            <Detail label="Petugas" value={display(selected.petugas?.nama_panjang, selected.nama_petugas, selected.petugas)} />
+            <Detail label="Tim petugas" value={getTeamPetugasNames(selected).join(', ') || display(selected.nama_petugas, 'Petugas lapangan')} />
             <Detail label="Kondisi" value={display(selected.kondisi_kekeringan, selected.kondisi_droping, selected.kondisi, selected.status)} />
             <Detail label="Lokasi" value={display(selected.alamat, selected.alamat_lokasi, selected.nama_desa, selected.desa?.nama_desa)} />
             <Detail label="Hasil Survei" value={display(selected.hasil_survei, selected.hasil, selected.deskripsi)} wide />
             <Detail label="Rekomendasi" value={display(selected.rekomendasi, selected.catatan)} wide />
-            {(selected.dokumentasi || selected.foto) && <img src={selected.dokumentasi || selected.foto} alt="Dokumentasi survei" style={{ gridColumn: '1 / -1', width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 10, background: '#f1f5f9' }} />}
+            {(selected.dokumentasi || selected.foto) && <img src={resolveReportPhotoUrl(selected.dokumentasi || selected.foto)} alt="Dokumentasi survei" style={{ gridColumn: '1 / -1', width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 10, background: '#f1f5f9' }} />}
           </div>
         </article>
       </div>}

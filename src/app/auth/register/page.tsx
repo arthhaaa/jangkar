@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { showPopupNotification } from "@/lib/popup-notifications";
 import dynamic from "next/dynamic";
 import {
   Mail,
@@ -60,7 +61,7 @@ export default function RegisterPage() {
 
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
-      alert("Browser Anda tidak mendukung geolokasi.");
+      showPopupNotification('error', "Browser Anda tidak mendukung geolokasi.");
       return;
     }
     setLoadingLocation(true);
@@ -77,9 +78,9 @@ export default function RegisterPage() {
       (error) => {
         setLoadingLocation(false);
         if (error.code === error.PERMISSION_DENIED) {
-          alert("Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda.");
+          showPopupNotification('error', "Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda lalu coba kembali.");
         } else {
-          alert("Gagal mengambil lokasi. Coba lagi.");
+          showPopupNotification('error', "Gagal mengambil lokasi. Coba lagi.");
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }

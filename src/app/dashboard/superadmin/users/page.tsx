@@ -29,7 +29,7 @@ export default function ManajemenPenggunaPage() {
   const fetchUsers = async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/users')
+      const res = await fetch('/api/users', { cache: 'no-store' })
       if (res.ok) {
         const response = await res.json()
 

@@ -8,7 +8,7 @@ import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import * as turf from '@turf/turf'
 import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets, X, Image as ImageIcon, MapPin, ChevronDown } from 'lucide-react'
-import { collectReportPhotos } from '@/lib/report-photos'
+import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
 
 // ==========================================
 // 1. KONFIGURASI ICON KUSTOM & DINAMIS
@@ -40,7 +40,7 @@ const createCustomIcon = (jenis: string, status: string) => {
   }
 
   const s = (status || '').toLowerCase();
-  if (s === 'diterima' || s === 'diterima_awal' || s === 'disetujui' || s === 'selesai' || s === 'sp03' || s === 'approved') {
+  if (s === 'diterima' || s === 'disetujui' || s === 'selesai' || s === 'sp03' || s === 'approved') {
     color = '#22c55e';
   } 
   else if (s === 'ditolak' || s === 'rejected' || s === 'sp04') {
@@ -80,15 +80,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
 }[char] || char));
 
 const getReportPhotoUrls = (report: any): string[] => {
-  const paths = collectReportPhotos(report);
-  const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1';
-  const apiOrigin = configuredApiUrl.replace(/\/api(?:\/v\d+)?\/?$/, '').replace(/\/$/, '');
-
-  return [...new Set(paths)].map((path) => {
-    if (/^(https?:|data:|blob:)/i.test(path)) return path;
-    const normalizedPath = path.replace(/^\/+/, '');
-    return `${apiOrigin}/${normalizedPath.startsWith('storage/') ? normalizedPath : `storage/${normalizedPath}`}`;
-  });
+  return [...new Set(collectReportPhotos(report).map((path) => resolveReportPhotoUrl(path)).filter(Boolean))];
 };
 
 function indicatorPointToLayer(key: IndicatorKey, _feature: any, latlng: L.LatLng) {
@@ -242,6 +234,9 @@ interface PetaProps {
 export default function PetaInteraktif({
   role, targetLocation, showTargetMarker = true, loading, laporanList = [], onMarkerClick, onMapClick, isModeLapor = false
 }: PetaProps) {
+  const router = useRouter()
+  const [loginPrompt, setLoginPrompt] = useState<{ path: string; title: string } | null>(null)
+  const [checkingFollowupSession, setCheckingFollowupSession] = useState(false)
   const [geoKecamatan, setGeoKecamatan] = useState<any>(null)
   const [geoDesa, setGeoDesa] = useState<any>(null)
   const [indicatorLayers, setIndicatorLayers] = useState<Record<IndicatorKey, any>>({
@@ -272,6 +267,25 @@ export default function PetaInteraktif({
   const [analysisFilters, setAnalysisFilters] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
   const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null)
+
+  const handleFollowup = async (path: string, title: string) => {
+    if (checkingFollowupSession) return
+    setCheckingFollowupSession(true)
+    try {
+      const response = await fetch('/api/auth/me', { cache: 'no-store' })
+      if (response.status === 401) {
+        setLoginPrompt({ path, title })
+        return
+      }
+      if (!response.ok) throw new Error('Sesi login belum dapat diperiksa. Silakan coba lagi.')
+      const reportId = String(selectedLaporan?.id ?? selectedLaporan?.id_laporan ?? '')
+      router.push(`${path}?laporanKekeringanId=${encodeURIComponent(reportId)}`)
+    } catch (error) {
+      setLoginPrompt({ path, title })
+    } finally {
+      setCheckingFollowupSession(false)
+    }
+  }
 
   useEffect(() => {
     if (!selectedLaporan || !Array.isArray(laporanList)) return;
@@ -552,7 +566,7 @@ export default function PetaInteraktif({
     if (s === 'sp01' || s === 'menunggu' || s === 'pending') return { text: 'Menunggu Verifikasi', color: '#d97706' };
     if (s === 'sp02' || s === 'diproses' || s === 'proses') return { text: 'Sedang Diproses', color: '#2563eb' };
     if (s === 'dalam_survei') return { text: 'Menunggu Keputusan Admin', color: '#2563eb' };
-    if (s === 'diterima_awal') return { text: 'Menunggu Survei Petugas', color: '#0d9488' };
+    if (s === 'diterima_awal') return { text: 'Menunggu Survei Petugas', color: '#92400e', background: '#fef3c7', border: '#fcd34d' };
     if (s === 'diterima') return { text: 'Hasil Survei Disetujui', color: '#16a34a' };
     if (s === 'sp03' || s === 'disetujui' || s === 'selesai' || s === 'approved') return { text: 'Disetujui / Selesai', color: '#16a34a' };
     if (s === 'sp04' || s === 'ditolak' || s === 'rejected') return { text: 'Ditolak', color: '#dc2626' };
@@ -881,7 +895,7 @@ export default function PetaInteraktif({
           {selectedLaporan && (
             <>
               <div style={{ padding: '16px 20px', borderBottom: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
-                <h3 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>Detail Pengajuan</h3>
+                <h3 style={{ margin: 0, fontSize: '18px', color: '#1e293b' }}>Detail {getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'Laporan' : 'Pengajuan'}</h3>
                 <button type="button" aria-label="Tutup detail laporan" title="Tutup detail" onClick={closeModal} style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, background: '#fee2e2', border: '1px solid #fecaca', borderRadius: 9, cursor: 'pointer', color: '#b91c1c', padding: 0, flexShrink: 0 }}>
                   <X size={20} />
                 </button>
@@ -897,7 +911,7 @@ export default function PetaInteraktif({
                 ) : (
                   <div style={{ marginBottom: '14px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', textAlign: 'center', color: '#94a3b8' }}>
                     <ImageIcon size={24} style={{ margin: '0 auto 4px', opacity: 0.5 }} />
-                    <div style={{ fontSize: '12px' }}>{role === 'warga' ? 'Foto belum tersedia pada data publik laporan ini.' : 'Tidak ada foto terlampir'}</div>
+                    <div style={{ fontSize: '12px' }}>{role === 'warga' ? `Foto belum tersedia pada data publik ${getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'laporan' : 'pengajuan'} ini.` : 'Tidak ada foto terlampir'}</div>
                   </div>
                 )}
 
@@ -907,13 +921,13 @@ export default function PetaInteraktif({
                     <div style={{ fontWeight: 600, color: '#0f172a', overflowWrap: 'anywhere' }}>#{selectedLaporan.id}</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Jenis Pengajuan</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Jenis {getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'Laporan' : 'Pengajuan'}</div>
                     <div style={{ display: 'inline-block', padding: '4px 10px', borderRadius: '16px', fontSize: '12px', fontWeight: 600, background: '#e2e8f0', color: '#334155', textTransform: 'capitalize' }}>
                       {getJenisLaporanLabel(selectedLaporan)}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Tanggal pengajuan</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Tanggal {getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'laporan' : 'pengajuan'}</div>
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>
                       {formatTanggalLaporan(
                         [selectedLaporan.created_at, selectedLaporan.tanggal_pelaporan, selectedLaporan.waktu_penginputan, selectedLaporan.tanggal]
@@ -926,8 +940,8 @@ export default function PetaInteraktif({
                     const info = getStatusInfo(getReportStatus(selectedLaporan));
                     return (
                       <div>
-                        <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Status laporan</div>
-                        <span style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '12px', fontSize: '13px', fontWeight: 600, background: `${info.color}20`, color: info.color, border: `1px solid ${info.color}40` }}>{info.text}</span>
+                        <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Status {getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'laporan' : 'pengajuan'}</div>
+                        <span style={{ display: 'inline-block', padding: '6px 12px', borderRadius: '12px', fontSize: '13px', fontWeight: 600, background: info.background || `${info.color}20`, color: info.color, border: `1px solid ${info.border || `${info.color}40`}` }}>{info.text}</span>
                       </div>
                     );
                   })()}
@@ -941,13 +955,13 @@ export default function PetaInteraktif({
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>{getSumberPelapor(selectedLaporan)}</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Nama pemohon</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Nama {getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'pelapor' : 'pemohon'}</div>
                     <div style={{ fontWeight: 500, color: '#1e293b' }}>{selectedLaporan.nama_pelapor || selectedLaporan.namaPelapor || '-'}</div>
                   </div>
                   <div className="report-full-row" style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Keterangan Pengajuan</div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Keterangan {getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'Laporan' : 'Pengajuan'}</div>
                     <div style={{ color: '#334155', background: '#f8fafc', padding: '10px', borderRadius: '6px', fontSize: '13px', lineHeight: 1.6, border: '1px solid #e2e8f0', whiteSpace: 'pre-wrap' }}>
-                      {selectedLaporan.deskripsi || selectedLaporan.keterangan || selectedLaporan.uraian || 'Tidak ada deskripsi laporan.'}
+                      {selectedLaporan.deskripsi || selectedLaporan.keterangan || selectedLaporan.uraian || `Tidak ada deskripsi ${getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'laporan' : 'pengajuan'}.`}
                     </div>
                   </div>
                   {(selectedLaporan.alamat_lokasi || selectedLaporan.alamat) && (
@@ -971,7 +985,7 @@ export default function PetaInteraktif({
                       {[
                         { label: 'Ajukan dropping air', path: '/dashboard/warga/pengajuan/dropping-air' },
                         { label: 'Ajukan survei geolistrik', path: '/dashboard/warga/pengajuan/geolistrik' },
-                      ].map((action) => <Link key={action.path} href={`${action.path}?laporanKekeringanId=${encodeURIComponent(String(selectedLaporan.id ?? selectedLaporan.id_laporan ?? ''))}`} style={{ display: 'inline-flex', alignItems: 'center', padding: '10px 12px', borderRadius: 8, background: '#1d4ed8', color: '#fff', fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>{action.label}</Link>)}
+                      ].map((action) => <button key={action.path} type="button" onClick={() => void handleFollowup(action.path, action.label)} disabled={checkingFollowupSession} style={{ display: 'inline-flex', alignItems: 'center', padding: '10px 12px', border: 0, borderRadius: 8, background: checkingFollowupSession ? '#64748b' : '#1d4ed8', color: '#fff', fontSize: 13, fontWeight: 700, cursor: checkingFollowupSession ? 'wait' : 'pointer' }}>{checkingFollowupSession ? 'Memeriksa sesi…' : action.label}</button>)}
                     </div>
                   </section>}
 
@@ -1069,8 +1083,9 @@ export default function PetaInteraktif({
                     if (c && typeof c === 'object' && !Array.isArray(c) && c.coordinates) c = c.coordinates
                     const lat = c[1], lng = c[0]
                     const dist = getDistance(radiusCenter[0], radiusCenter[1], lat, lng)
+                    const reportKey = l.id ?? l.id_laporan ?? l.laporan_id ?? 'laporan'
                     return (
-                      <div key={l.id || i} style={{ padding: '6px 8px', borderBottom: '1px solid #f0f0f0', fontSize: 11, cursor: 'pointer' }} onClick={() => handleMarkerClickInternal(l)}>
+                      <div key={`${getJenisLaporan(l)}-${reportKey}-${i}`} style={{ padding: '6px 8px', borderBottom: '1px solid #f0f0f0', fontSize: 11, cursor: 'pointer' }} onClick={() => handleMarkerClickInternal(l)}>
                         <div style={{ fontWeight: 600, color: '#333' }}>{getJenisLaporanLabel(l)} - {(dist / 1000).toFixed(2)} km</div>
                         <div style={{ color: '#888', fontSize: 10 }}>{l.nama_pelapor || l.namaPelapor || 'Tanpa Nama'}</div>
                       </div>
@@ -1193,6 +1208,18 @@ export default function PetaInteraktif({
           </div>
         </div>
       )}
+
+      {loginPrompt && <div role="dialog" aria-modal="true" aria-labelledby="followup-login-title" style={{ position: 'fixed', inset: 0, zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, background: 'rgba(15, 23, 42, .55)' }}>
+        <div style={{ width: '100%', maxWidth: 420, padding: 24, borderRadius: 16, background: '#fff', boxShadow: '0 20px 60px rgba(0,0,0,.25)', textAlign: 'center' }}>
+          <div style={{ width: 48, height: 48, margin: '0 auto 14px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: '#eff6ff', color: '#1d4ed8' }}><AlertTriangle size={23} /></div>
+          <h3 id="followup-login-title" style={{ margin: '0 0 8px', color: '#0f172a', fontSize: 18 }}>Login diperlukan</h3>
+          <p style={{ margin: '0 0 20px', color: '#475569', fontSize: 14, lineHeight: 1.6 }}>Anda harus login terlebih dahulu untuk {loginPrompt.title.toLowerCase()}. Silakan masuk ke akun Anda untuk melanjutkan pengajuan.</p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
+            <button type="button" onClick={() => setLoginPrompt(null)} style={{ padding: '10px 15px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#fff', color: '#334155', fontWeight: 650, cursor: 'pointer' }}>Nanti</button>
+            <button type="button" onClick={() => router.push('/auth/login')} style={{ padding: '10px 15px', border: 0, borderRadius: 8, background: '#0f766e', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Login sekarang</button>
+          </div>
+        </div>
+      </div>}
 
       <div style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: 'white', padding: '8px 20px', borderRadius: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, fontSize: 12, color: '#555', display: 'flex', gap: 12 }}>
         <span>Lat: {mouseCoords.lat.toFixed(4)}°</span>

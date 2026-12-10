@@ -3,9 +3,10 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import ImageUploadField from "@/components/ImageUploadField";
+import ModalPopup from "@/components/ModalPopup";
 import { loadApprovedDroughtReport, type ApprovedDroughtReport } from "@/lib/approved-drought-followup";
+import { showPopupNotification } from "@/lib/popup-notifications";
 import {
   FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Map
 } from "lucide-react";
@@ -22,8 +23,9 @@ const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
 
 type Wilayah = { kecamatan: string; desa: string };
 
+const isOwnerWarning = (message: string) => /bukan pemilik laporan|akun ini bukan pemilik|kepemilikan titik laporan/i.test(message);
+
 export default function PengajuanGeolistrikPage() {
-  const router = useRouter();
   const [isChecked, setIsChecked] = useState(false);
   const [currentTime, setCurrentTime] = useState("");
 
@@ -44,6 +46,7 @@ export default function PengajuanGeolistrikPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [ownerWarning, setOwnerWarning] = useState("");
   const [isLocating, setIsLocating] = useState(false);
   const [linkedReport, setLinkedReport] = useState<ApprovedDroughtReport | null>(null);
   const [followupRequested, setFollowupRequested] = useState(false);
@@ -56,7 +59,10 @@ export default function PengajuanGeolistrikPage() {
       setLinkedReport(report);
       setForm((previous) => ({ ...previous, lokasi: report.coordinates, id_desa: report.villageId, kecamatan: report.district, dusun: report.address }));
       setWilayah({ kecamatan: report.district, desa: report.village });
-    }).catch((error: Error) => setErrorMsg(error.message));
+    }).catch((error: Error) => {
+      if (isOwnerWarning(error.message)) setOwnerWarning(error.message);
+      else setErrorMsg(error.message);
+    });
   }, []);
 
   useEffect(() => {
@@ -90,7 +96,7 @@ export default function PengajuanGeolistrikPage() {
   };
 
   const ambilLokasiSaya = () => {
-    if (!navigator.geolocation) return setErrorMsg("Browser tidak mendukung geolokasi.");
+    if (!navigator.geolocation) { const message = "Browser tidak mendukung geolokasi."; setErrorMsg(message); showPopupNotification('error', message); return; }
     setIsLocating(true);
     setErrorMsg(null);
 
@@ -115,17 +121,17 @@ export default function PengajuanGeolistrikPage() {
              handleLocationSelect(lat, lng, { id_desa: String(idDesa), kecamatan: namaKec, desa: namaDesa });
           } else {
              handleLocationSelect(lat, lng, null);
-             setErrorMsg("Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual.");
+             const message = "Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual."; setErrorMsg(message); showPopupNotification('error', message);
           }
         } catch (error: any) {
           handleLocationSelect(lat, lng, null);
-          setErrorMsg("Gagal mendeteksi wilayah. Pastikan koneksi internet stabil.");
+          const message = "Gagal mendeteksi wilayah. Pastikan koneksi internet stabil."; setErrorMsg(message); showPopupNotification('error', message);
         } finally {
           setIsLocating(false);
         }
       },
       (err) => {
-        setErrorMsg("Gagal mengambil lokasi: " + err.message);
+        const message = err.code === 1 ? "Izin lokasi ditolak. Aktifkan izin lokasi di browser Anda lalu coba kembali." : "Gagal mengambil lokasi: " + err.message; setErrorMsg(message); showPopupNotification('error', message);
         setIsLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -140,6 +146,7 @@ export default function PengajuanGeolistrikPage() {
     // Validasi
     if (!form.nama_pemohon.trim()) return setErrorMsg("Nama pemohon wajib diisi.");
     if (!form.kontak_pemohon.trim()) return setErrorMsg("Kontak WhatsApp wajib diisi.");
+    if (form.kontak_pemohon.length > 13) return setErrorMsg("Kontak WhatsApp maksimal 13 angka.");
     if (!form.deskripsi_kebutuhan.trim()) return setErrorMsg("Deskripsi kebutuhan wajib diisi.");
     if (!form.id_desa) return setErrorMsg("Desa wajib dipilih (pastikan titik berada di dalam Jember).");
     if (!form.lokasi) return setErrorMsg("Silakan tandai lokasi di peta.");
@@ -147,12 +154,6 @@ export default function PengajuanGeolistrikPage() {
     if (fotos.length === 0) return setErrorMsg("Minimal 1 foto kondisi lokasi wajib diunggah.");
     if (!isChecked) return setErrorMsg("Anda harus menyetujui pernyataan kebenaran data.");
 
-    const token = localStorage.getItem('token'); 
-    if (!token) {
-      // Jika mewajibkan login (sesuaikan dengan kebijakan Anda)
-      // router.push('/auth/login'); return;
-    }
-    
     const alamat_lokasi = [form.dusun, form.rtrw].filter(Boolean).join(", ");
     
     const fd = new FormData();
@@ -171,13 +172,9 @@ export default function PengajuanGeolistrikPage() {
 
     setSubmitting(true);
     try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL;
-      const headers: HeadersInit = { Accept: "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`${API_URL}/v1/laporan-geolistrik`, {
+      const res = await fetch('/api/laporan/geolistrik', {
         method: "POST", 
-        headers, 
+        headers: { Accept: "application/json" },
         body: fd 
       });
       
@@ -185,12 +182,14 @@ export default function PengajuanGeolistrikPage() {
       if (!res.ok) throw new Error(data?.message || "Gagal mengirim pengajuan.");
 
       setSuccessMsg("Pengajuan Geolistrik berhasil dikirim! Tim kami akan segera memverifikasi.");
+      showPopupNotification('success', "Pengajuan Geolistrik berhasil dikirim! Tim kami akan segera memverifikasi.");
       setForm({ nama_pemohon: "", kontak_pemohon: "", deskripsi_kebutuhan: "", kecamatan: "", id_desa: "", dusun: "", rtrw: "", lokasi: null });
       setWilayah({ kecamatan: "-", desa: "-" });
       setFotos([]);
       setIsChecked(false);
     } catch (err: any) {
-      setErrorMsg(err.message || "Terjadi kesalahan saat mengirim.");
+      if (isOwnerWarning(String(err.message || ""))) setOwnerWarning(err.message);
+      else setErrorMsg(err.message || "Terjadi kesalahan saat mengirim.");
     } finally {
       setSubmitting(false);
     }
@@ -232,7 +231,7 @@ export default function PengajuanGeolistrikPage() {
                 <label style={{ fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px", display: "block" }}>Kontak WhatsApp <span style={{ color: "#ef4444" }}>*</span></label>
                 <div style={{ display: "flex", alignItems: "center", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", overflow: "hidden" }}>
                   <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: "6px", borderRight: "1px solid #e2e8f0", backgroundColor: "#f1f5f9" }}><Phone size={16} color="#64748b" /><span style={{ fontSize: "14px", fontWeight: 600, color: "#475569" }}>+62</span></div>
-                  <input type="text" placeholder="81234567890" value={form.kontak_pemohon} onChange={(e) => setForm({ ...form, kontak_pemohon: e.target.value.replace(/\D/g, "") })} style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", padding: "12px", outline: "none", border: "none" }} />
+                  <input type="tel" inputMode="numeric" maxLength={13} placeholder="81234567890" value={form.kontak_pemohon} onChange={(e) => setForm({ ...form, kontak_pemohon: e.target.value.replace(/\D/g, "").slice(0, 13) })} style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", padding: "12px", outline: "none", border: "none" }} />
                 </div>
               </div>
               <div>
@@ -321,6 +320,7 @@ export default function PengajuanGeolistrikPage() {
         {errorMsg && <div style={{ backgroundColor: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", padding: "12px 16px", borderRadius: "8px", fontSize: "13px" }}>{errorMsg}</div>}
         {successMsg && <div style={{ backgroundColor: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", padding: "12px 16px", borderRadius: "8px", fontSize: "13px" }}>{successMsg}</div>}
       </div>
+      <ModalPopup isOpen={Boolean(ownerWarning)} onClose={() => setOwnerWarning("")} title={ownerWarning} type="error" />
     </div>
   );
 }

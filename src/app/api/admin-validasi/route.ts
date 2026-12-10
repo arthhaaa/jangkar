@@ -10,8 +10,18 @@ export async function POST(req: Request) {
     const laporan_id = formData.get('laporan_id') as string;
     const jenis_feedback = formData.get('jenis_feedback') as string;
     const tahap_feedback = formData.get('tahap_feedback') as string | null;
+    const status_berdasarkan_survei = formData.get('status_berdasarkan_survei') as string | null;
     const pesan_feedback = formData.get('pesan_feedback') as string;
-    const petugasIds = formData.getAll('petugas_ids[]').map(String).filter(Boolean);
+    const rawPetugasIds = formData.get('petugas_ids');
+    let petugasIds = formData.getAll('petugas_ids[]').map(String).filter(Boolean);
+    if (typeof rawPetugasIds === 'string') {
+      try {
+        const parsed = JSON.parse(rawPetugasIds);
+        if (Array.isArray(parsed)) petugasIds = parsed.map(String).filter(Boolean);
+      } catch {
+        petugasIds = rawPetugasIds.split(',').map((id) => id.trim()).filter(Boolean);
+      }
+    }
     
     // ✅ Ambil file (jika ada)
     const surat_tugas = formData.get('surat_tugas') as File | null;
@@ -29,9 +39,10 @@ export async function POST(req: Request) {
 
     // Tentukan endpoint backend Laravel
     let endpoint = '';
-    if (jenis_laporan === 'kekeringan') endpoint = `/laporan-kekeringan/${laporan_id}/feedback`;
-    else if (jenis_laporan === 'droping') endpoint = `/laporan-droping-air/${laporan_id}/feedback`;
-    else if (jenis_laporan === 'geolistrik') endpoint = `/laporan-geolistrik/${laporan_id}/feedback`;
+    const safeLaporanId = encodeURIComponent(laporan_id);
+    if (jenis_laporan === 'kekeringan') endpoint = `/laporan-kekeringan/${safeLaporanId}/feedback`;
+    else if (jenis_laporan === 'droping') endpoint = `/laporan-droping-air/${safeLaporanId}/feedback`;
+    else if (jenis_laporan === 'geolistrik') endpoint = `/laporan-geolistrik/${safeLaporanId}/feedback`;
     else return NextResponse.json({ message: 'Jenis laporan tidak valid.' }, { status: 400 });
 
     // Siapkan FormData baru untuk dikirim ke Laravel
@@ -39,6 +50,9 @@ export async function POST(req: Request) {
     backendFormData.append('jenis_feedback', jenis_feedback);
     backendFormData.append('pesan_feedback', pesan_feedback);
     if (jenis_laporan === 'kekeringan' && tahap_feedback) backendFormData.append('tahap_feedback', tahap_feedback);
+    if (jenis_laporan === 'kekeringan' && status_berdasarkan_survei) {
+      backendFormData.append('status_berdasarkan_survei', status_berdasarkan_survei);
+    }
     
     // ✅ PERBAIKAN: Gunakan format array 'lampiran[0]'
     if (surat_tugas) {
@@ -56,8 +70,9 @@ export async function POST(req: Request) {
     return NextResponse.json(response.data);
   } catch (error: any) {
     console.error("Error Validasi:", error.response?.data || error.message);
+    const validationErrors = error.response?.data?.errors;
     return NextResponse.json(
-      { message: error.response?.data?.message || 'Gagal validasi' }, 
+      { message: error.response?.data?.message || 'Gagal validasi', errors: validationErrors },
       { status: error.response?.status || 500 }
     );
   }

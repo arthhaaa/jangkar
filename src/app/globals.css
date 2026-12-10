@@ -250,6 +250,8 @@ display:none
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.12);
 }
 
+.dashboard-map-preview { background-image: none; background-color: #f5f3ea; }
+
 .map-grid {
   position: absolute;
   inset: 0;
@@ -896,16 +898,13 @@ display:none
 }
 
 .footer-logo-icon {
-  width: 36px;
-  height: 36px;
-  background: white;
-  color: #b71c1c;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 18px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 5px;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
 }
 
 .footer-logo h3 {

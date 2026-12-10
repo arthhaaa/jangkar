@@ -6,6 +6,7 @@ export type ApprovedDroughtReport = {
   village: string
   district: string
   address: string
+  ownerId: string
 }
 
 export async function loadApprovedDroughtReport(id: string): Promise<ApprovedDroughtReport> {
@@ -19,6 +20,29 @@ export async function loadApprovedDroughtReport(id: string): Promise<ApprovedDro
     String(item.id ?? item.id_laporan ?? item.laporan_id) === String(id)
     && item.jenis_laporan === 'kekeringan')
   if (!report) throw new Error('Laporan kekeringan tidak ditemukan.')
+
+  const [detailResponse, userResponse] = await Promise.all([
+    fetch(`/api/detail-laporan?id=${encodeURIComponent(id)}&jenis=kekeringan`, { cache: 'no-store' }),
+    fetch('/api/auth/me', { cache: 'no-store' }),
+  ]);
+  if (!detailResponse.ok || !userResponse.ok) {
+    throw new Error('Kepemilikan titik laporan belum dapat diverifikasi. Login ulang lalu coba kembali.');
+  }
+  const [detailPayload, userPayload] = await Promise.all([detailResponse.json(), userResponse.json()]);
+  const details = detailPayload?.data?.data ?? detailPayload?.data ?? detailPayload;
+  const detailedReport = details?.laporan ?? details?.report ?? details;
+  const user = userPayload?.data?.user ?? userPayload?.data?.profile ?? userPayload?.data ?? userPayload?.user ?? userPayload;
+  const owner = detailedReport?.pelapor ?? detailedReport?.user ?? detailedReport?.warga ?? {};
+  const ownerId = detailedReport?.id_user ?? detailedReport?.id_pelapor ?? detailedReport?.user_id
+    ?? owner?.id ?? owner?.id_user ?? owner?.user_id
+    ?? report.id_user ?? report.id_pelapor ?? report.user_id;
+  const currentUserId = user?.id ?? user?.id_user ?? user?.user_id;
+  if (ownerId == null || currentUserId == null) {
+    throw new Error('Kepemilikan titik laporan belum dapat diverifikasi. Pengajuan lanjutan tidak dapat dilakukan.');
+  }
+  if (String(ownerId) !== String(currentUserId)) {
+    throw new Error('Akun ini bukan pemilik laporan. Hanya pemilik yang dapat mengajukan dari titik ini.');
+  }
 
   const latestFeedback = Array.isArray(report.feedbacks) ? report.feedbacks[0] : report.feedback_terakhir ?? report.latest_feedback
   const status = String(report.status_efektif || report.status_laporan || report.status_pengaduan || report.status
@@ -56,5 +80,6 @@ export async function loadApprovedDroughtReport(id: string): Promise<ApprovedDro
     village,
     district: String(report.nama_kecamatan ?? report.kecamatan ?? '-'),
     address: String(report.alamat ?? report.alamat_lokasi ?? village),
+    ownerId: String(ownerId),
   }
 }

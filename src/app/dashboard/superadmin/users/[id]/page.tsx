@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Save, Trash2, Mail, User, Phone, MapPin, Home } from 'lucide-react'
+import { ArrowLeft, Save, Trash2, Mail, User, Phone, Home } from 'lucide-react'
 import ModalPopup from '@/components/ModalPopup'
 
 interface UserDetail {
@@ -15,7 +15,7 @@ interface UserDetail {
   no_hp: string
   id_role: 'adm' | 'ptg' | 'spr' | 'wrg'
   is_active: boolean
-  lokasi?: any
+  lokasi?: unknown
 }
 
 const ROLE_LABEL: Record<string, string> = {
@@ -34,7 +34,6 @@ export default function DetailUserPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState('')
 
   // State untuk Modal Popup
   const [popupOpen, setPopupOpen] = useState(false)
@@ -42,51 +41,73 @@ export default function DetailUserPage() {
   const [popupTitle, setPopupTitle] = useState('')
   const [confirmAction, setConfirmAction] = useState<() => void>(() => {})
 
+  const showPopup = (type: 'success' | 'error' | 'confirm', msg: string) => {
+    setPopupType(type)
+    setPopupTitle(msg)
+    setPopupOpen(true)
+  }
+
   useEffect(() => {
     async function fetchDetail() {
       try {
-        // === OPSI B: AMBIL DARI ENDPOINT LIST, LALU FILTER BERDASARKAN ID ===
-        const res = await fetch(`/api/users`) 
-        
-        if (res.ok) {
-          const response = await res.json()
-          
-          // Pastikan data yang diterima berbentuk array
-          const userList = Array.isArray(response.data)
-            ? response.data
-            : Array.isArray(response)
-            ? response
-            : []
+        const res = await fetch(`/api/users/${encodeURIComponent(id)}`, { cache: 'no-store' })
+        const response = await res.json()
+        let rawUser: Record<string, unknown> | null = null
 
-          // Cari user yang ID-nya cocok dengan URL
-          const foundUser = userList.find((u: any) => String(u.id) === String(id))
-          
-          if (foundUser) {
-            if (foundUser.id_role === 'adm' || foundUser.id_role === 'ptg') {
-              setUser(foundUser)
-            } else {
-              showPopup('error', 'Superadmin hanya dapat mengelola akun admin dan petugas.')
-            }
-          } else {
-            showPopup('error', 'User tidak ditemukan di database.')
+        if (res.ok) {
+          let detail: Record<string, unknown> = response
+          for (let depth = 0; depth < 5; depth += 1) {
+            const nested = detail.user ?? detail.data
+            if (!nested || typeof nested !== 'object') break
+            detail = nested as Record<string, unknown>
           }
-        } else {
-          showPopup('error', 'Gagal mengambil data user.')
+          if (detail.id || detail.id_role || detail.role) rawUser = detail
         }
+
+        // Sebagian API tidak menerima ID publik dari tautan detail. Ambil akun
+        // dari daftar sebagai fallback agar halaman tetap bisa dibuka.
+        if (!rawUser) {
+          const listResponse = await fetch('/api/users', { cache: 'no-store' })
+          const listData = await listResponse.json()
+          if (!listResponse.ok) throw new Error(listData?.message || response?.message || 'Gagal mengambil data user.')
+          const users: Array<Record<string, unknown>> = Array.isArray(listData?.data)
+            ? listData.data
+            : Array.isArray(listData?.data?.data)
+              ? listData.data.data
+              : []
+          rawUser = users.find((item) => String(item.id) === String(id)) ?? null
+        }
+
+        if (!rawUser) {
+          showPopup('error', response?.message || 'User tidak ditemukan di database.')
+          return
+        }
+
+        const rawRole = String(rawUser.id_role ?? rawUser.role ?? '').toLowerCase()
+        const role = rawRole === 'admin' ? 'adm' : rawRole === 'petugas' || rawRole === 'petugas_lapangan' ? 'ptg' : rawRole
+        if (!['adm', 'ptg'].includes(role)) {
+          showPopup('error', 'Superadmin hanya dapat mengelola akun admin dan petugas.')
+          return
+        }
+
+        setUser({
+          id: String(rawUser.id ?? id),
+          nama_panjang: String(rawUser.nama_panjang ?? rawUser.name ?? ''),
+          email: String(rawUser.email ?? ''),
+          nik: String(rawUser.nik ?? ''),
+          id_role: role as UserDetail['id_role'],
+          is_active: Boolean(rawUser.is_active),
+          alamat: String(rawUser.alamat ?? rawUser.alamat_lengkap ?? rawUser.address ?? ''),
+          no_hp: String(rawUser.no_hp ?? rawUser.nomor_hp ?? rawUser.nomor_telepon ?? rawUser.telepon ?? rawUser.phone_number ?? rawUser.phone ?? ''),
+        })
       } catch (err) {
-        showPopup('error', 'Terjadi kesalahan jaringan.')
+        showPopup('error', err instanceof Error ? err.message : 'Terjadi kesalahan jaringan.')
       } finally {
         setLoading(false)
       }
     }
     if (id) fetchDetail()
   }, [id])
-
-  const showPopup = (type: 'success' | 'error', msg: string) => {
-    setPopupType(type)
-    setPopupTitle(msg)
-    setPopupOpen(true)
-  }
 
   const handleChange = (field: keyof UserDetail, value: string) => {
     if (!user) return
@@ -96,13 +117,9 @@ export default function DetailUserPage() {
   const handleSave = async () => {
     if (!user) return
     setSaving(true)
-    setError('')
 
     try {
-      // Catatan: Simpan (PUT) dan Hapus (DELETE) mungkin akan error 404 
-      // jika backend Laravel benar-benar menolak ID berupa String.
-      // Namun kita tetap pasang tombolnya agar tampilan form siap.
-      const res = await fetch(`/api/users/${id}`, {
+      const res = await fetch(`/api/users/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -122,7 +139,7 @@ export default function DetailUserPage() {
       }
 
       showPopup('success', 'Data berhasil diperbarui!')
-    } catch (err) {
+    } catch {
       showPopup('error', 'Terjadi kesalahan jaringan.')
     } finally {
       setSaving(false)
@@ -140,7 +157,7 @@ export default function DetailUserPage() {
     setPopupOpen(false)
     setDeleting(true)
     try {
-      const res = await fetch(`/api/users/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
       const data = await res.json()
 
       if (!res.ok || !data.success) {
@@ -154,8 +171,9 @@ export default function DetailUserPage() {
         router.push('/dashboard/superadmin/users')
       }, 2000)
       
-    } catch (err) {
+    } catch {
       showPopup('error', 'Terjadi kesalahan jaringan.')
+    } finally {
       setDeleting(false)
     }
   }

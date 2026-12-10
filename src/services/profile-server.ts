@@ -15,7 +15,7 @@ export async function getProfile(): Promise<UserProfile> {
     throw new Error('Belum login')
   }
 
-  const res = await apiClient.get(ENDPOINTS.ME, {
+  const res = await apiClient.get(ENDPOINTS.PROFILE, {
     headers: { Authorization: `Bearer ${token}` },
   })
 

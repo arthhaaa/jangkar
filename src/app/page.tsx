@@ -1,8 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import Link from "next/link";
+import Image from "next/image";
 import Navbar from "@/components/Navbar";
 import KatalogDataPreview from "@/components/KatalogDataPreview";
+import DashboardMapPreview from "@/components/DashboardMapPreview";
 import GeolistrikInfo from "@/components/GeolistrikInfo";
 import {
   MapPin,
@@ -36,6 +40,32 @@ function ArrowRightInline() {
 }
 
 export default function HomePage() {
+  const [jumlahTitik, setJumlahTitik] = useState({ kekeringan: 0, droping: 0, geolistrik: 0 });
+  const [memuatJumlahTitik, setMemuatJumlahTitik] = useState(true);
+
+  useEffect(() => {
+    let masihAktif = true;
+    fetch('/api/peta/laporan-daerah', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Gagal memuat titik laporan')))
+      .then((payload) => {
+        if (!masihAktif) return;
+        const hasil = { kekeringan: 0, droping: 0, geolistrik: 0 };
+        (Array.isArray(payload?.laporan) ? payload.laporan : []).forEach((laporan: any) => {
+          const jenis = [laporan.jenis_laporan, laporan.titik_laporan, laporan.jenis, laporan.tipe, laporan.kategori, laporan.jenis_pengajuan]
+            .filter((value) => typeof value === 'string' && value.trim()).join(' ').toLowerCase();
+          const kategori = jenis.includes('geo') || jenis.includes('listrik') ? 'geolistrik'
+            : jenis.includes('drop') ? 'droping' : jenis.includes('kering') ? 'kekeringan' : null;
+          const koordinat = laporan.koordinat?.coordinates ?? laporan.koordinat;
+          if (!kategori || !Array.isArray(koordinat) || koordinat.length < 2) return;
+          hasil[kategori] += 1;
+        });
+        setJumlahTitik(hasil);
+      })
+      .catch(() => { if (masihAktif) setJumlahTitik({ kekeringan: 0, droping: 0, geolistrik: 0 }); })
+      .finally(() => { if (masihAktif) setMemuatJumlahTitik(false); });
+    return () => { masihAktif = false; };
+  }, []);
+
   const katalogData = [
     {
       id: 1,
@@ -135,7 +165,7 @@ export default function HomePage() {
             {/* MAP CARD */}
             <div className="hero-map">
               <div
-                className="map-background"
+                className="map-background dashboard-map-preview"
                 style={{
                   position: "relative",
                   border: "6px solid #ffffff",
@@ -144,24 +174,7 @@ export default function HomePage() {
                   overflow: "hidden",
                 }}
               >
-                <div className="map-grid"></div>
-
-                <div className="map-pin pin-1"><MapPin size={32} /></div>
-                <div className="map-pin pin-2"><MapPin size={32} /></div>
-                <div className="map-pin pin-3"><MapPin size={32} /></div>
-
-                {/* BADGE JANGKAR */}
-                <div style={{ position: "absolute", top: 12, left: 12, background: "#b91c1c", color: "#fff", fontSize: 11, fontWeight: "bold", padding: "4px 10px", borderRadius: "999px", letterSpacing: 0.5, zIndex: 5 }}>
-                  JANGKAR
-                </div>
-                <div style={{ position: "absolute", top: 12, right: 12, background: "#fff", color: "#b91c1c", fontSize: 11, fontWeight: "bold", padding: "4px 10px", borderRadius: "999px", border: "1.5px solid #b91c1c", letterSpacing: 0.5, zIndex: 5 }}>
-                  JANGKAR
-                </div>
-
-                <div className="map-info">
-                  <strong>JANGKAR</strong>
-                  <span>Peta Interaktif Kabupaten Jember</span>
-                </div>
+                <DashboardMapPreview />
               </div>
             </div>
           </div>
@@ -172,7 +185,7 @@ export default function HomePage() {
               <div className="stat-card">
                 <div className="stat-card-top">
                   <div className="stat-icon icon-orange"><MapPin size={24} /></div>
-                  <div className="stat-badge badge-orange">12+ Laporan Aktif</div>
+                <div className="stat-badge badge-orange">{memuatJumlahTitik ? 'Memuat…' : `${jumlahTitik.kekeringan} Laporan Aktif`}</div>
                 </div>
                 <div className="stat-card-bottom">
                   <h3>Titik Laporan</h3>
@@ -185,7 +198,7 @@ export default function HomePage() {
               <div className="stat-card">
                 <div className="stat-card-top">
                   <div className="stat-icon icon-blue"><Droplet size={24} /></div>
-                  <div className="stat-badge badge-blue">48+ Titik Dropping</div>
+                <div className="stat-badge badge-blue">{memuatJumlahTitik ? 'Memuat…' : `${jumlahTitik.droping} Titik Dropping`}</div>
                 </div>
                 <div className="stat-card-bottom">
                   <h3>Titik Dropping Air</h3>
@@ -198,7 +211,7 @@ export default function HomePage() {
               <div className="stat-card">
                 <div className="stat-card-top">
                   <div className="stat-icon icon-green"><BarChart3 size={24} /></div>
-                  <div className="stat-badge badge-green">35+ Titik Survey</div>
+                <div className="stat-badge badge-green">{memuatJumlahTitik ? 'Memuat…' : `${jumlahTitik.geolistrik} Titik Survei`}</div>
                 </div>
                 <div className="stat-card-bottom">
                   <h3>Titik Geolistrik</h3>
@@ -327,7 +340,7 @@ export default function HomePage() {
         <div className="footer-container">
           <div className="footer-left">
             <div className="footer-logo">
-              <div className="footer-logo-icon">J</div>
+              <Image src="/logo/logo1.png" alt="Logo JANGKAR" width={36} height={42} className="footer-logo-icon" />
               <h3>JANGKAR</h3>
             </div>
             <p className="footer-desc">

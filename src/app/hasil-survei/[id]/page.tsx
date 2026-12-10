@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ClipboardList, ExternalLink, MapPin } from 'lucide-react'
-import { collectReportPhotos } from '@/lib/report-photos'
+import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
+import { getTeamPetugasNames } from '@/lib/team-petugas'
 
 type SurveyPoint = Record<string, any>
 
@@ -64,12 +65,12 @@ export default function HasilSurveiPage() {
   const nestedSurvey = point?.survei_terpilih ?? (Array.isArray(point?.surveis) ? point.surveis[0] : null)
   const surveyTime = nestedSurvey?.waktu_survei || nestedSurvey?.jam_survei || nestedSurvey?.created_at || nestedSurvey?.waktu_penginputan
     || (typeof result?.tanggal_survei === 'string' && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(result.tanggal_survei) ? result.tanggal_survei : undefined)
-  const documentUrl = point?.dokumentasi_survei_url || point?.dokumentasi_url || result?.dokumentasi_url
+  const documentUrl = resolveReportPhotoUrl(point?.dokumentasi_survei_url || point?.dokumentasi_url || result?.dokumentasi_url)
   const photos = Array.from(new Set([
     ...collectReportPhotos(point),
     ...collectReportPhotos(result),
     ...(documentUrl ? collectReportPhotos(documentUrl) : []),
-  ]))
+  ].map((photo) => resolveReportPhotoUrl(photo)).filter(Boolean)))
   const place = point?.nama_desa || (typeof point?.desa === 'object' ? point?.desa?.nama_desa || point?.desa?.nama : point?.desa)
   const title = point?.alamat_lokasi || point?.alamat || (place ? `Titik survei di ${place}` : 'Hasil survei geolistrik')
 
@@ -95,7 +96,7 @@ export default function HasilSurveiPage() {
                 <Field label="Tanggal pengajuan" value={formatDate(point.tanggal_pelaporan || point.created_at || point.tanggal)} />
                 <Field label="Tanggal survei" value={formatDate(result?.tanggal_survei || point.tanggal_survei)} />
                 <Field label="Waktu" value={formatSurveyTime(surveyTime)} />
-                <Field label="Petugas survei" value={result?.petugas?.nama_panjang || point.nama_petugas_survei || point.nama_petugas || 'Petugas lapangan'} />
+                <Field label="Tim petugas" value={getTeamPetugasNames(result).join(', ') || getTeamPetugasNames(point).join(', ') || point.nama_petugas_survei || point.nama_petugas || 'Petugas lapangan'} />
                 <Field label="Koordinat" value={Array.isArray(point.koordinat) ? `${point.koordinat[1]}, ${point.koordinat[0]}` : point.latitude && point.longitude ? `${point.latitude}, ${point.longitude}` : undefined} />
               </div>
             </section>

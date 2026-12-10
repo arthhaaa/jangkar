@@ -1,5 +1,6 @@
 const ASSIGNMENT_KEYS = [
   'petugas_ids',
+  'tim_petugas',
   'assigned_petugas_ids',
   'petugas_ditugaskan_ids',
   'id_petugas',

@@ -17,7 +17,7 @@ export async function GET() {
       )
     }
 
-    const res = await apiClient.get(ENDPOINTS.ME, {
+    const res = await apiClient.get(ENDPOINTS.PROFILE, {
       headers: { Authorization: `Bearer ${token}` },
     })
 
@@ -72,9 +72,8 @@ export async function PUT(req: Request) {
 
     const body = await req.json()
 
-    // Forward ke Laravel
-    // CATATAN: endpoint PUT /api/me belum ada di Laravel — perlu dibuat dulu
-    const res = await apiClient.put(ENDPOINTS.ME, body, {
+    // Dokumentasi Laravel menyediakan PUT/PATCH /api/v1/profile.
+    const res = await apiClient.put(ENDPOINTS.PROFILE, body, {
       headers: { Authorization: `Bearer ${token}` },
     })
 
@@ -90,3 +89,5 @@ export async function PUT(req: Request) {
     )
   }
 }
+
+export const PATCH = PUT

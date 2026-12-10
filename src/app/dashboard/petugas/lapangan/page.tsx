@@ -3,8 +3,10 @@
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { X, Loader2, CheckCircle2, Eye, Bell } from "lucide-react";
+import { X, Loader2, CheckCircle2, Bell } from "lucide-react";
 import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
+import { getTeamPetugasNames } from "@/lib/team-petugas";
+import { resolveReportPhotoUrl } from "@/lib/report-photos";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
   ssr: false,
@@ -12,16 +14,8 @@ const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
 });
 
 function toPublicFileUrl(value: any): string | null {
-  if (value && typeof value === 'object') {
-    return toPublicFileUrl(value.url_file ?? value.url_foto ?? value.url ?? value.file_url ?? value.path ?? value.file_path ?? value.foto ?? value.dokumentasi)
-  }
-  if (typeof value !== 'string' || !value.trim()) return null
-  const path = value.trim()
-  if (/^(https?:|data:|blob:)/i.test(path)) return path
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000/api/v1'
-  const base = apiBase.replace(/\/api(?:\/v\d+)?\/?$/i, '').replace(/\/$/, '')
-  const normalized = path.replace(/^\/+/, '')
-  return `${base}/${normalized.startsWith('storage/') ? normalized : `storage/${normalized}`}`
+  const url = resolveReportPhotoUrl(value)
+  return url || null
 }
 
 function collectReportPhotos(report: any): string[] {
@@ -170,11 +164,18 @@ export default function PetugasLapanganPage() {
           : 'Menunggu verifikasi admin';
 
   // ✅ Fungsi untuk mengecek apakah laporan ini sudah disurvei
-  const sudahDisurvei = (laporanId: string) => {
-    return surveiList.some((s: any) => String(s.id_laporan ?? s.laporan_id ?? s.laporan?.id ?? '') === String(laporanId));
+  const sudahDisurvei = (laporanId: string, jenisLaporan?: string) => {
+    const normalizeJenis = (jenis: unknown) => {
+      const text = String(jenis || '').toLowerCase();
+      return text.includes('geo') ? 'geolistrik' : text.includes('drop') ? 'droping' : 'kekeringan';
+    };
+    return surveiList.some((s: any) => {
+      const sameReport = String(s.id_laporan ?? s.laporan_id ?? s.laporan?.id ?? '') === String(laporanId);
+      return sameReport && (!jenisLaporan || normalizeJenis(s.jenis_laporan ?? s.jenis_survei ?? s.laporan?.jenis_laporan) === normalizeJenis(jenisLaporan));
+    });
   };
   const assignedReports = laporanList.filter((report) => report.is_tugas_petugas);
-  const jumlahTugasBelumDiisi = assignedReports.filter((report) => !sudahDisurvei(String(report.id))).length;
+  const jumlahTugasBelumDiisi = assignedReports.filter((report) => !sudahDisurvei(String(report.id), report.jenis_laporan)).length;
 
   const openAssignedReport = (report: any) => {
     const coordinates = report?.koordinat;
@@ -254,7 +255,7 @@ export default function PetugasLapanganPage() {
           </header>
           <div style={{ overflowY: 'auto', padding: 7 }}>
             {assignedReports.length ? assignedReports.map((report, index) => {
-              const complete = sudahDisurvei(String(report.id));
+              const complete = sudahDisurvei(String(report.id), report.jenis_laporan);
               return <button key={`${report.jenis_laporan}-${report.id}`} type="button" onClick={() => openAssignedReport(report)} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '10px 9px', border: 0, borderRadius: 9, background: 'white', textAlign: 'left', cursor: 'pointer' }} onMouseEnter={(event) => { event.currentTarget.style.background = '#f8fafc'; }} onMouseLeave={(event) => { event.currentTarget.style.background = 'white'; }}>
                 <span style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, flexShrink: 0, borderRadius: 8, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 800 }}>{index + 1}</span>
                 <span style={{ minWidth: 0, flex: 1 }}><strong style={{ display: 'block', overflow: 'hidden', color: '#0f172a', fontSize: 12, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{report.alamat_lokasi?.split(',')[0] || report.nama_desa || `Laporan #${report.id}`}</strong><span style={{ display: 'block', marginTop: 3, color: '#64748b', fontSize: 10 }}>{report.jenis_laporan === 'droping' ? 'Dropping air' : report.jenis_laporan === 'geolistrik' ? 'Geolistrik' : 'Kekeringan'} · #{String(report.id).slice(0, 10)}</span></span>
@@ -283,7 +284,7 @@ export default function PetugasLapanganPage() {
           <div style={{ backgroundColor: '#f8fafc', padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 'bold', color: '#0f172a' }}>
               <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#ef4444' }}></div>
-              #{selectedLaporan.id ? String(selectedLaporan.id).substring(0, 8).toUpperCase() : 'LPR-0000'}
+              Nomor Tiket: {selectedLaporan.nomor_tiket || selectedLaporan.no_tiket || `#${selectedLaporan.id ? String(selectedLaporan.id).substring(0, 8).toUpperCase() : 'LPR-0000'}`}
             </div>
             <div style={{ 
               backgroundColor: isLaporanDitolak ? '#fef2f2' : isStatusDisetujui ? '#ecfdf5' : '#fef3c7',
@@ -339,6 +340,10 @@ export default function PetugasLapanganPage() {
                 <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#2563eb' }}>{selectedLaporan.kontak_pelapor || "-"}</div>
               </div>
             </div>
+            {getTeamPetugasNames(selectedLaporan).length > 0 && <section aria-label="Tim petugas yang ditugaskan" style={{ padding: 11, border: '1px solid #cffafe', borderRadius: 9, background: '#ecfeff' }}>
+              <strong style={{ display: 'block', marginBottom: 7, color: '#155e75', fontSize: 11 }}>Tim petugas</strong>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{getTeamPetugasNames(selectedLaporan).map((name, index) => <span key={`${name}-${index}`} style={{ padding: '4px 8px', borderRadius: 999, background: 'white', color: '#0e7490', fontSize: 10, fontWeight: 700 }}>{name}</span>)}</div>
+            </section>}
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#475569' }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
@@ -357,7 +362,7 @@ export default function PetugasLapanganPage() {
               <section style={{ padding: 14, border: '1px solid #bbf7d0', borderRadius: 10, background: '#f0fdf4' }}>
                 <strong style={{ display: 'block', marginBottom: 8, color: '#166534', fontSize: 13 }}>Riwayat survei Geolistrik</strong>
                 {selectedLaporan.surveis.map((survei: any, index: number) => <div key={survei.id || index} style={{ padding: '9px 0', borderTop: index ? '1px solid #dcfce7' : 0, color: '#334155', fontSize: 12, lineHeight: 1.55 }}>
-                  <div style={{ color: '#64748b', fontSize: 11 }}>{survei.tanggal_survei || '-'} · {survei.petugas?.nama_panjang || 'Petugas lapangan'}</div>
+                  <div style={{ color: '#64748b', fontSize: 11 }}>{survei.tanggal_survei || '-'} · {getTeamPetugasNames(survei).join(', ') || 'Petugas lapangan'}</div>
                   <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{survei.catatan_hasil || 'Tidak ada catatan hasil.'}</div>
                 </div>)}
               </section>
@@ -367,7 +372,7 @@ export default function PetugasLapanganPage() {
               <section style={{ padding: 14, border: '1px solid #99f6e4', borderRadius: 10, background: '#f0fdfa' }}>
                 <strong style={{ display: 'block', marginBottom: 8, color: '#0f766e', fontSize: 14 }}>Form hasil survei pada titik ini</strong>
                 {selectedLaporan.survei_terpilih ? <>
-                  <div style={{ marginBottom: 8, color: '#64748b', fontSize: 11 }}>{selectedLaporan.survei_terpilih.tanggal_survei || '-'} · {selectedLaporan.survei_terpilih.petugas?.nama_panjang || selectedLaporan.nama_petugas_survei || 'Petugas lapangan'}</div>
+                  <div style={{ marginBottom: 8, color: '#64748b', fontSize: 11 }}>{selectedLaporan.survei_terpilih.tanggal_survei || '-'} · {getTeamPetugasNames(selectedLaporan.survei_terpilih).join(', ') || selectedLaporan.nama_petugas_survei || 'Petugas lapangan'}</div>
                   <p style={{ margin: '0 0 10px', color: '#334155', fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{selectedLaporan.survei_terpilih.catatan_hasil || 'Tidak ada catatan hasil survei.'}</p>
                   {selectedLaporan.titik_survei_terpilih?.keterangan && <div style={{ marginBottom: 10, color: '#334155', fontSize: 12, lineHeight: 1.55 }}><strong>Keterangan titik:</strong> {selectedLaporan.titik_survei_terpilih.keterangan}</div>}
                   {toPublicFileUrl(selectedLaporan.survei_terpilih.dokumentasi_url || selectedLaporan.survei_terpilih.dokumentasi) && <img src={toPublicFileUrl(selectedLaporan.survei_terpilih.dokumentasi_url || selectedLaporan.survei_terpilih.dokumentasi) || ''} alt="Dokumentasi hasil survei Geolistrik" style={{ display: 'block', width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 8, background: '#e2e8f0' }} />}
@@ -385,20 +390,13 @@ export default function PetugasLapanganPage() {
                 </a> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minWidth: 110, padding: 10, border: '1px dashed #cbd5e1', borderRadius: 8, color: '#64748b', fontSize: 11, textAlign: 'center' }}>Surat tugas belum tersedia</div>}
 
                 {/* ✅ TOMBOL DINAMIS: Cek apakah sudah disurvei */}
-                {sudahDisurvei(selectedLaporan.id) ? (
-                   <Link 
-                    href={`/dashboard/petugas/survei/laporan?laporan_id=${selectedLaporan.id}`}
-                    style={{ 
-                      flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px',
-                      backgroundColor: '#eff6ff', color: '#2563eb', padding: '12px', border: '1px solid #bfdbfe',
-                      borderRadius: '8px', textDecoration: 'none', fontSize: '14px', fontWeight: 'bold'
-                    }}
-                  >
-                    <Eye size={18} /> LIHAT HASIL SURVEI
-                  </Link>
+                {sudahDisurvei(selectedLaporan.id, selectedLaporan.jenis_laporan) ? (
+                  <div role="status" style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, padding: 12, border: '1px solid #bfdbfe', borderRadius: 8, background: '#eff6ff', color: '#1d4ed8', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
+                    <CheckCircle2 size={18} /> Survei sudah dikirim oleh tim
+                  </div>
                 ) : (
                   <Link 
-                    href={`/dashboard/petugas/survei/laporan?laporan_id=${selectedLaporan.id}`}
+                    href={`/dashboard/petugas/survei/laporan?laporan_id=${encodeURIComponent(selectedLaporan.id)}&jenis_laporan=${encodeURIComponent(selectedLaporan.jenis_laporan)}`}
                     style={{ 
                       flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', 
                       backgroundColor: '#0f172a', color: '#ffffff', padding: '12px', 

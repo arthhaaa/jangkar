@@ -11,7 +11,7 @@ export async function GET(req: Request) {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await apiClient.get('/v1/laporan-kekeringan', { headers });
+    const response = await apiClient.get('/laporan-kekeringan', { headers });
 
     return NextResponse.json({
       kekeringan: response.data.data || response.data,

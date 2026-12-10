@@ -117,7 +117,6 @@ export default function RegisterBySuperadminPage() {
     else if (!/^\d{10,13}$/.test(form.noHp)) newErrors.noHp = "No. HP harus 10-13 digit angka.";
 
     if (!form.role) newErrors.role = "Role wajib dipilih.";
-
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -148,6 +147,7 @@ export default function RegisterBySuperadminPage() {
         alamat: form.alamat,
         no_hp: form.noHp,
         id_role: idRole,
+        ...(idRole === 'ptg' ? { id_desa: null, lokasi: null } : {}),
       };
 
       const res = await fetch("/api/users", {
@@ -159,10 +159,12 @@ export default function RegisterBySuperadminPage() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        const errorMsg =
-          data.message ??
-          (data.errors ? Object.values(data.errors).flat().join(", ") : null) ??
-          "Gagal menyimpan user.";
+        const validationErrors = data.errors
+          ? Object.entries(data.errors).flatMap(([field, messages]) =>
+            (Array.isArray(messages) ? messages : [messages]).map((message) => `${field}: ${String(message)}`),
+          ).join('; ')
+          : '';
+        const errorMsg = validationErrors || data.message || "Gagal menyimpan user.";
 
         setNotifMsg(errorMsg)
         setNotifType("error")

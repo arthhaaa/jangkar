@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Bell, ClipboardList, Clock3, Droplets, Eye, FilePlus2, History, Loader2, MapPin, Zap } from "lucide-react";
 import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
+import { getTeamPetugasNames } from "@/lib/team-petugas";
+import { resolveReportPhotoUrl } from "@/lib/report-photos";
 
 type Tab = "tugas" | "riwayat";
 
@@ -34,6 +36,11 @@ const normalizeIds = (value: any): string[] => {
 };
 
 const getReportId = (survey: any) => String(survey.id_laporan ?? survey.laporan_id ?? survey.laporan?.id ?? "");
+const getReportType = (report: any) => {
+  const type = String(report.jenis_laporan || report.jenis_survei || report.laporan?.jenis_laporan || "kekeringan").toLowerCase();
+  return type.includes("geo") ? "geolistrik" : type.includes("drop") ? "droping" : "kekeringan";
+};
+const getReportKey = (report: any) => `${getReportType(report)}:${getReportId(report)}`;
 const formatReportInputDate = (report: any) => {
   const values = [report.created_at, report.tanggal_pelaporan, report.waktu_penginputan];
   const value = values.find((item) => typeof item === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(item)) || values.find(Boolean);
@@ -123,17 +130,13 @@ export default function PetugasSurveiPage() {
     }).sort((a, b) => new Date(b.created_at || b.tanggal_survei || 0).getTime() - new Date(a.created_at || a.tanggal_survei || 0).getTime());
   }, [surveiList, userId]);
 
-  const idSurveiSaya = useMemo(() => new Set(historySaya.map(getReportId).filter(Boolean)), [historySaya]);
+  const idSurveiTerisi = useMemo(() => new Set(surveiList.map(getReportKey).filter((key) => !key.endsWith(":"))), [surveiList]);
   const tugasSaya = useMemo(() => laporanList.filter((report) => {
     if (!userId || isRejected(report)) return false;
-    return getAssignedPetugasIds(report).includes(userId) && !idSurveiSaya.has(String(report.id));
-  }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [laporanList, userId, idSurveiSaya]);
+    return getAssignedPetugasIds(report).includes(userId) && !idSurveiTerisi.has(`${getReportType(report)}:${report.id}`);
+  }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [laporanList, userId, idSurveiTerisi]);
 
-  const fotoUrl = (url?: string) => {
-    if (!url || url.startsWith("http")) return url || "";
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://127.0.0.1:8000";
-    return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
-  };
+  const fotoUrl = (url?: string) => resolveReportPhotoUrl(url);
 
   if (loading) return <div style={{ minHeight: "70vh", display: "grid", placeItems: "center" }}><Loader2 className="animate-spin text-blue-600" size={38} /></div>;
 
@@ -191,7 +194,8 @@ export default function PetugasSurveiPage() {
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 12, color: "#64748b", fontSize: 12, lineHeight: 1.5 }}><MapPin size={14} style={{ flexShrink: 0, marginTop: 1 }} />{subtitle}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 9, color: "#94a3b8", fontSize: 11 }}><Clock3 size={13} />{isHistory ? `Disurvei ${item.tanggal_survei || item.created_at || "-"}` : `Laporan ${formatReportInputDate(item)}`}</div>
-                <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 9, color: "#64748b", fontSize: 11 }}><span style={{ flexShrink: 0, fontWeight: 700 }}>ID Laporan:</span><span style={{ overflowWrap: "anywhere", fontFamily: "monospace" }}>{reportId || "-"}</span></div>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 9, color: "#64748b", fontSize: 11 }}><span style={{ flexShrink: 0, fontWeight: 700 }}>Nomor Tiket:</span><span style={{ overflowWrap: "anywhere", fontFamily: "monospace" }}>{item.nomor_tiket || item.no_tiket || item.laporan?.nomor_tiket || item.laporan?.no_tiket || reportId || "-"}</span></div>
+                {!isHistory && getTeamPetugasNames(item).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 10 }} aria-label="Tim petugas yang ditugaskan">{getTeamPetugasNames(item).map((name, memberIndex) => <span key={`${name}-${memberIndex}`} style={{ padding: "4px 8px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 10, fontWeight: 700 }}>{name}</span>)}</div>}
                 {isHistory ? (
                   <button type="button" onClick={() => setSelectedHistory(item)} style={{ ...actionStyle, marginTop: 15, width: "100%", color: "#1d4ed8", background: "#eff6ff", border: "1px solid #dbeafe" }}><Eye size={16} />Lihat hasil survei</button>
                 ) : (

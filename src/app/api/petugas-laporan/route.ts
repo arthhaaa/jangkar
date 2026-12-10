@@ -196,9 +196,20 @@ export async function POST(req: Request) {
     return NextResponse.json(laravelRes.data);
   } catch (error: any) {
     console.error("Error POST Survei:", error.response?.data || error.message);
+    const status = error.response?.status || 500;
+    const backendMessage = String(error.response?.data?.message || '');
+    const validationText = JSON.stringify(error.response?.data || {}).toLowerCase();
+    const duplicateSurvey = status === 422
+      && /sudah|pernah|duplicate|exists|terisi|unik|already|unique|has already been taken/i.test(validationText);
     return NextResponse.json(
-      { message: error.response?.data?.message || 'Gagal menyimpan survei' },
-      { status: error.response?.status || 500 }
+      {
+        message: duplicateSurvey
+          ? 'Survei untuk laporan ini sudah dikirim oleh anggota tim. Silakan buka hasil survei, tidak perlu mengirim ulang.'
+          : backendMessage || (status === 422 ? 'Data survei tidak dapat diterima. Periksa kembali isian atau pastikan anggota tim belum mengirim survei untuk laporan ini.' : 'Gagal menyimpan survei'),
+        duplicate: duplicateSurvey,
+        errors: error.response?.data?.errors,
+      },
+      { status }
     );
   }
 }

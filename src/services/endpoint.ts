@@ -5,6 +5,7 @@ export const ENDPOINTS = {
   REGISTER: '/register',
   LOGOUT: '/logout',
   ME: '/me',
+  PROFILE: '/profile',
 
   // ============ USER MANAGEMENT (Superadmin) ============
   USERS: '/users',
@@ -13,6 +14,7 @@ export const ENDPOINTS = {
   DESA: '/desa',
   MASTER_DATA: '/masterdatas',
   WILAYAH_RESOLVE: '/wilayah/resolve',
+  TUJUAN_DROPING_AIR: '/tujuan-droping-air',
 
   // ============ GEOCODING ============
   GEOCODE_REVERSE: '/geocode/reverse',
