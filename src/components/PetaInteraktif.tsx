@@ -39,14 +39,13 @@ const createCustomIcon = (jenis: string, status: string) => {
     symbol = '⚡';
   }
 
-  const s = (status || '').toLowerCase();
-  if (s === 'diterima' || s === 'disetujui' || s === 'selesai' || s === 'sp03' || s === 'approved') {
+  const s = (status || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (['diterima', 'disetujui', 'selesai', 'sp03', 'approved'].includes(s)) {
     color = '#22c55e';
   } 
   else if (s === 'ditolak' || s === 'rejected' || s === 'sp04') {
     color = '#ef4444';
-  } 
-  else {
+  } else {
     color = '#f59e0b';
   }
 
@@ -100,6 +99,12 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
 
 const getReportPhotoUrls = (report: any): string[] => {
   return [...new Set(collectReportPhotos(report).map((path) => resolveReportPhotoUrl(path)).filter(Boolean))];
+};
+
+const getReportYear = (report: any): number | null => {
+  const value = report?.created_at ?? report?.tanggal_pelaporan ?? report?.waktu_penginputan ?? report?.tanggal_pengajuan ?? report?.tanggal;
+  const match = String(value ?? '').match(/(?:19|20)\d{2}/);
+  return match ? Number(match[0]) : null;
 };
 
 function indicatorPointToLayer(key: IndicatorKey, _feature: any, latlng: L.LatLng) {
@@ -283,6 +288,7 @@ export default function PetaInteraktif({
   const [selectedKec, setSelectedKec] = useState<string | null>(null)
   const [selectedWilayah, setSelectedWilayah] = useState<{ tipe: 'Kecamatan' | 'Desa'; nama: string; luasMeter: number } | null>(null)
   const [mouseCoords, setMouseCoords] = useState({ lat: -8.1724, lng: 113.7008 })
+  const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(null)
 
   const [isRadiusActive, setIsRadiusActive] = useState(false)
   const [radiusCenter, setRadiusCenter] = useState<[number, number] | null>(null)
@@ -472,13 +478,30 @@ export default function PetaInteraktif({
 
   const safeLaporanList = Array.isArray(laporanList) ? laporanList : [];
 
+  const availableYears = useMemo(() => Array.from(new Set(
+    safeLaporanList.map(getReportYear).filter((year): year is number => year !== null),
+  )).sort((a, b) => a - b), [safeLaporanList]);
+  const latestYear = availableYears[availableYears.length - 1];
+  const activeYear = selectedYear ?? latestYear ?? 'all';
+  useEffect(() => {
+    if (availableYears.length && (selectedYear === null || (typeof selectedYear === 'number' && !availableYears.includes(selectedYear)))) {
+      setSelectedYear(latestYear);
+    }
+  }, [availableYears, latestYear, selectedYear]);
+  const yearFilteredLaporan = useMemo(() => activeYear === 'all'
+    ? safeLaporanList
+    : safeLaporanList.filter((report) => {
+      const year = getReportYear(report);
+      return year === activeYear || year === null;
+    }), [safeLaporanList, activeYear]);
+
   // ✅ FILTER MENGGUNAKAN FUNGSI BARU
   const filteredLaporan = useMemo(() => {
-    return safeLaporanList.filter((laporan) => {
+    return yearFilteredLaporan.filter((laporan) => {
       const jenis = getJenisLaporan(laporan);
       return filterJenis[jenis];
     })
-  }, [safeLaporanList, filterJenis])
+  }, [yearFilteredLaporan, filterJenis])
 
   const laporanMarkerGroups = useMemo(() => {
     const groups = new Map<string, any[]>();
@@ -494,9 +517,9 @@ export default function PetaInteraktif({
 
   // ✅ HITUNG JUMLAH MENGGUNAKAN FUNGSI BARU
   const countByJenis = {
-    kekeringan: safeLaporanList.filter(l => getJenisLaporan(l) === 'kekeringan').length,
-    geolistrik: safeLaporanList.filter(l => getJenisLaporan(l) === 'geolistrik').length,
-    droping: safeLaporanList.filter(l => getJenisLaporan(l) === 'droping').length,
+    kekeringan: yearFilteredLaporan.filter(l => getJenisLaporan(l) === 'kekeringan').length,
+    geolistrik: yearFilteredLaporan.filter(l => getJenisLaporan(l) === 'geolistrik').length,
+    droping: yearFilteredLaporan.filter(l => getJenisLaporan(l) === 'droping').length,
   }
 
   const indicatorCounts = Object.fromEntries(
@@ -509,7 +532,7 @@ export default function PetaInteraktif({
   const radiusReportCounts = useMemo(() => {
     const counts = { kekeringan: 0, droping: 0, geolistrik: 0 };
     if (!radiusCenter) return counts;
-    safeLaporanList.forEach((report) => {
+    yearFilteredLaporan.forEach((report) => {
       let coordinates = report.koordinat;
       if (coordinates && !Array.isArray(coordinates) && coordinates.coordinates) coordinates = coordinates.coordinates;
       if (!Array.isArray(coordinates) || coordinates.length < 2) return;
@@ -517,7 +540,7 @@ export default function PetaInteraktif({
       if (distance <= RADIUS_METERS && analysisFilters[getJenisLaporan(report)]) counts[getJenisLaporan(report)] += 1;
     });
     return counts;
-  }, [safeLaporanList, radiusCenter, radiusKm, analysisFilters]);
+  }, [yearFilteredLaporan, radiusCenter, radiusKm, analysisFilters]);
 
   const radiusIndicatorCounts = useMemo(() => {
     const summary = Object.fromEntries((Object.keys(indicatorMeta) as IndicatorKey[]).map((key) => [key, { count: 0, nearestKm: null as number | null }])) as Record<IndicatorKey, { count: number; nearestKm: number | null }>;
@@ -561,7 +584,7 @@ export default function PetaInteraktif({
   const handleRadiusSelect = (latlng: {lat: number, lng: number}) => {
     if (!isRadiusActive) return
     setRadiusCenter([latlng.lat, latlng.lng])
-    const found = safeLaporanList.filter((laporan) => {
+    const found = yearFilteredLaporan.filter((laporan) => {
       if (!analysisFilters[getJenisLaporan(laporan)]) return false;
       let coords = laporan.koordinat
       if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates
@@ -573,7 +596,7 @@ export default function PetaInteraktif({
 
   useEffect(() => {
     if (isRadiusActive && radiusCenter) {
-      const found = safeLaporanList.filter((laporan) => {
+      const found = yearFilteredLaporan.filter((laporan) => {
         if (!analysisFilters[getJenisLaporan(laporan)]) return false;
         let coords = laporan.koordinat
         if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates
@@ -582,7 +605,7 @@ export default function PetaInteraktif({
       })
       setNearbyLaporan(found)
     }
-  }, [analysisFilters, radiusKm, radiusCenter, isRadiusActive, safeLaporanList])
+  }, [analysisFilters, radiusKm, radiusCenter, isRadiusActive, yearFilteredLaporan])
 
   const toggleFilter = (titik: 'kekeringan' | 'geolistrik' | 'droping') => {
     setFilterJenis(prev => ({ ...prev, [titik]: !prev[titik] }))
@@ -603,9 +626,9 @@ export default function PetaInteraktif({
     const s = statusRaw.toLowerCase();
     
     if (s === 'sp01' || s === 'menunggu' || s === 'pending') return { text: 'Menunggu Verifikasi', color: '#d97706' };
-    if (s === 'sp02' || s === 'diproses' || s === 'proses') return { text: 'Sedang Diproses', color: '#2563eb' };
-    if (s === 'dalam_survei') return { text: 'Menunggu Keputusan Admin', color: '#2563eb' };
-    if (s === 'diterima_awal') return { text: 'Menunggu Survei Petugas', color: '#92400e', background: '#fef3c7', border: '#fcd34d' };
+    if (s === 'sp02' || s === 'diproses' || s === 'proses') return { text: 'Sedang Diproses', color: '#d97706', background: '#fef3c7', border: '#fcd34d' };
+    if (s === 'dalam_survei') return { text: 'Menunggu Keputusan Admin', color: '#d97706', background: '#fef3c7', border: '#fcd34d' };
+    if (s === 'diterima_awal') return { text: 'Disetujui Awal — Menunggu Survei Petugas', color: '#92400e', background: '#fef3c7', border: '#fcd34d' };
     if (s === 'diterima') return { text: 'Hasil Survei Disetujui', color: '#16a34a' };
     if (s === 'sp03' || s === 'disetujui' || s === 'selesai' || s === 'approved') return { text: 'Disetujui / Selesai', color: '#16a34a' };
     if (s === 'sp04' || s === 'ditolak' || s === 'rejected') return { text: 'Ditolak', color: '#dc2626' };
@@ -616,7 +639,7 @@ export default function PetaInteraktif({
     const latestFeedback = Array.isArray(report?.feedbacks)
       ? report.feedbacks[0]
       : report?.feedback_terakhir ?? report?.latest_feedback ?? report?.feedback;
-    return String(report?.status_efektif || report?.status_laporan || report?.status_pengaduan || report?.status
+    return String(report?.status_laporan || report?.status_pengaduan || report?.status || report?.status_efektif
       || latestFeedback?.status_efektif || latestFeedback?.status_pengaduan || latestFeedback?.status || latestFeedback?.jenis_feedback || '');
   };
 
@@ -921,6 +944,32 @@ export default function PetaInteraktif({
         />
       </MapContainer>
 
+      {!hideLayerPanel && availableYears.length > 0 && (
+        <section aria-label="Linimasa laporan" style={{ position: 'absolute', left: '50%', bottom: 14, transform: 'translateX(-50%)', zIndex: 1100, width: 'min(560px, calc(100vw - 32px))', padding: '10px 16px 9px', border: '1px solid rgba(203, 213, 225, .9)', borderRadius: 14, background: 'rgba(255,255,255,.96)', boxShadow: '0 8px 24px rgba(15,23,42,.2)', boxSizing: 'border-box' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <div style={{ color: '#64748b', fontSize: 10, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase' }}>Linimasa laporan</div>
+              <strong style={{ color: '#0f172a', fontSize: 17 }}>{activeYear === 'all' ? 'Semua tahun' : activeYear}</strong>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <span style={{ color: '#64748b', fontSize: 11 }}>{yearFilteredLaporan.length} titik</span>
+              <button type="button" onClick={() => setSelectedYear('all')} aria-pressed={activeYear === 'all'} style={{ padding: '6px 10px', border: `1px solid ${activeYear === 'all' ? '#b91c1c' : '#cbd5e1'}`, borderRadius: 9, background: activeYear === 'all' ? '#fef2f2' : '#fff', color: activeYear === 'all' ? '#b91c1c' : '#334155', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Semua</button>
+            </div>
+          </div>
+          <input
+            aria-label="Pilih tahun laporan"
+            type="range"
+            min={0}
+            max={availableYears.length - 1}
+            step={1}
+            value={activeYear === 'all' ? availableYears.length - 1 : Math.max(0, availableYears.indexOf(activeYear))}
+            onChange={(event) => setSelectedYear(availableYears[Number(event.target.value)])}
+            style={{ display: 'block', width: '100%', height: 18, margin: '3px 0 0', accentColor: '#b91c1c', cursor: 'pointer' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#94a3b8', fontSize: 10, lineHeight: 1 }}>{availableYears[0]}<span>{availableYears[availableYears.length - 1]}</span></div>
+        </section>
+      )}
+
       {selectedWilayah && !isModeLapor && (
         <section aria-live="polite" style={{ position: 'absolute', left: 16, bottom: 64, zIndex: 1100, width: 'min(280px, calc(100vw - 32px))', padding: 14, border: '1px solid #e2e8f0', borderRadius: 13, background: 'white', boxShadow: '0 8px 24px rgba(15,23,42,.2)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
@@ -960,7 +1009,7 @@ export default function PetaInteraktif({
                 ) : (
                   <div style={{ marginBottom: '14px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', textAlign: 'center', color: '#94a3b8' }}>
                     <ImageIcon size={24} style={{ margin: '0 auto 4px', opacity: 0.5 }} />
-                    <div style={{ fontSize: '12px' }}>{role === 'warga' ? `Foto belum tersedia pada data publik ${getJenisLaporan(selectedLaporan) === 'kekeringan' ? 'laporan' : 'pengajuan'} ini.` : 'Tidak ada foto terlampir'}</div>
+                    <div style={{ fontSize: '12px' }}>{role === 'warga' ? 'Pelapor tidak melampirkan foto bukti pada laporan ini.' : 'Tidak ada foto terlampir pada laporan ini.'}</div>
                   </div>
                 )}
 
@@ -1345,7 +1394,7 @@ export default function PetaInteraktif({
         </div>
       </div>}
 
-      <div style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', background: 'white', padding: '8px 20px', borderRadius: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, fontSize: 12, color: '#555', display: 'flex', gap: 12 }}>
+      <div style={{ position: 'absolute', bottom: !hideLayerPanel && availableYears.length > 0 ? 100 : 20, left: '50%', transform: 'translateX(-50%)', background: 'white', padding: '8px 20px', borderRadius: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, fontSize: 12, color: '#555', display: 'flex', gap: 12 }}>
         <span>Lat: {mouseCoords.lat.toFixed(4)}°</span>
         <span>|</span>
         <span>Long: {mouseCoords.lng.toFixed(4)}°</span>
