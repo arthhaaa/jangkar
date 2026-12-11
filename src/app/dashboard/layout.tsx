@@ -27,6 +27,7 @@ const MENU_CONFIG: Record<Role, MenuItem[]> = {
   admin: [
     { label: 'Beranda', href: '/dashboard/admin' },
     { label: 'Peta Laporan', href: '/dashboard/admin/validasi/laporan' },
+    { label: 'Riwayat Validasi', href: '/dashboard/admin/riwayat-validasi' },
     {
       label: 'Laporan Lapangan',
       children: [

@@ -8,6 +8,7 @@ import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
 import { collectReportPhotos, collectSurveyDocumentationUrls, resolveReportPhotoUrl } from "@/lib/report-photos";
 import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { showPopupNotification } from "@/lib/popup-notifications";
+import { parseReportCoordinates } from "@/lib/geo-coordinates";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
   ssr: false,
@@ -24,7 +25,16 @@ type Petugas = {
   is_active?: boolean;
 };
 
-const getStatus = (report: any) => String(report?.status_efektif || report?.status_pengaduan || report?.status || "menunggu").toLowerCase();
+const getStatus = (report: any) => {
+  const feedbacks = Array.isArray(report?.feedbacks) ? report.feedbacks : [];
+  const latestFeedback = report?.feedback_terakhir ?? report?.latest_feedback ?? report?.feedback ?? feedbacks[0];
+  const directStatus = report?.status_laporan || report?.status_pengaduan || report?.status || report?.status_efektif;
+  const feedbackStatus = latestFeedback?.status_efektif || latestFeedback?.status_laporan || latestFeedback?.status_pengaduan || latestFeedback?.status
+    || (latestFeedback?.jenis_feedback === "diterima"
+      ? latestFeedback?.tahap_feedback === "keputusan_akhir" ? "diterima" : "diterima_awal"
+      : latestFeedback?.jenis_feedback);
+  return String(directStatus || feedbackStatus || "menunggu").toLowerCase();
+};
 const isFinalReview = (report: any) => report?.jenis_laporan === "kekeringan" && getStatus(report) === "dalam_survei";
 const placeLabel = (value: any) => typeof value === "string" || typeof value === "number"
   ? String(value)
@@ -54,7 +64,8 @@ const formatReportInputDate = (report: any) => {
 const statusLabel = (report: any) => {
   const status = getStatus(report);
   if (status === "dalam_survei") return "Menunggu keputusan akhir";
-  if (["diterima", "diterima_awal", "disetujui", "approved", "sp03", "selesai"].includes(status)) return "Disetujui";
+  if (status === "diterima_awal") return "Disetujui awal · menunggu survei petugas";
+  if (["diterima", "disetujui", "approved", "sp03", "selesai"].includes(status)) return "Disetujui";
   if (["ditolak", "rejected", "sp04"].includes(status)) return "Ditolak";
   if (["diproses", "proses", "sp02"].includes(status)) return "Diproses";
   return "Menunggu validasi";
@@ -111,9 +122,8 @@ export default function AdminLaporanPage() {
         const reports = source?.data || source;
         if (!Array.isArray(reports)) return [];
         return reports.map((report: any) => {
-          let coordinates = report.lokasi_parsed?.coordinates || report.koordinat || report.lokasi?.coordinates || report.lokasi;
-          if (coordinates && !Array.isArray(coordinates) && coordinates.coordinates) coordinates = coordinates.coordinates;
-          return { ...report, jenis_laporan: jenis, koordinat: Array.isArray(coordinates) && coordinates.length >= 2 ? coordinates : null };
+          const coordinates = parseReportCoordinates(report);
+          return { ...report, id: report.id ?? report.id_laporan ?? report.laporan_id, jenis_laporan: jenis, koordinat: coordinates };
         }).filter((report: any) => report.koordinat);
       };
 
@@ -244,7 +254,7 @@ export default function AdminLaporanPage() {
     try {
       const formData = new FormData();
       formData.append("jenis_laporan", selectedLaporan.jenis_laporan);
-      formData.append("laporan_id", String(selectedLaporan.id));
+      formData.append("laporan_id", String(selectedLaporan.id ?? selectedLaporan.id_laporan ?? selectedLaporan.laporan_id));
       formData.append("jenis_feedback", decision);
       formData.append("tahap_feedback", tahapFeedback);
       formData.append("pesan_feedback", pesanFeedback.trim() || (tahapFeedback === "keputusan_akhir" ? "Hasil survei telah diperiksa dan disetujui admin." : "Laporan lolos validasi awal dan petugas ditugaskan."));

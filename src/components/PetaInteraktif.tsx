@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { MapContainer, TileLayer, GeoJSON, Marker, ImageOverlay, useMap, ScaleControl, Popup, Pane, useMapEvents, Circle } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -259,6 +259,7 @@ export default function PetaInteraktif({
   role, targetLocation, showTargetMarker = true, loading, laporanList = [], onMarkerClick, onMapClick, isModeLapor = false
 }: PetaProps) {
   const router = useRouter()
+  const pathname = usePathname()
   const [loginPrompt, setLoginPrompt] = useState<{ path: string; title: string } | null>(null)
   const [checkingFollowupSession, setCheckingFollowupSession] = useState(false)
   const [geoKecamatan, setGeoKecamatan] = useState<any>(null)
@@ -267,12 +268,12 @@ export default function PetaInteraktif({
     kekeringan: null, droping: null, mataAir: null, embung: null,
   })
   const [showIndicators, setShowIndicators] = useState<Record<IndicatorKey, boolean>>({
-    kekeringan: false, droping: false, mataAir: true, embung: true,
+    kekeringan: false, droping: false, mataAir: false, embung: false,
   })
   const [indicatorUnavailable, setIndicatorUnavailable] = useState<string[]>([])
 
   const [showKabupaten, setShowKabupaten] = useState(true)
-  const [showKecamatan, setShowKecamatan] = useState(true)
+  const [showKecamatan, setShowKecamatan] = useState(false)
   const [showDesa, setShowDesa] = useState(false)
 
   const [mapType, setMapType] = useState<'osm' | 'satelit' | 'raster'>('osm')
@@ -280,7 +281,7 @@ export default function PetaInteraktif({
   const [isReportLegendExpanded, setIsReportLegendExpanded] = useState(true)
   const [expandedReportLegend, setExpandedReportLegend] = useState<string | null>(null)
   const [potensiLayer, setPotensiLayer] = useState<PotensiKekeringanLayer | null>(null)
-  const [showPotensiKekeringan, setShowPotensiKekeringan] = useState(true)
+  const [showPotensiKekeringan, setShowPotensiKekeringan] = useState(false)
   const [isPotensiLegendExpanded, setIsPotensiLegendExpanded] = useState(true)
   const [isPotensiDetailExpanded, setIsPotensiDetailExpanded] = useState(false)
   const [potensiOpacity, setPotensiOpacity] = useState(0.72)
@@ -324,10 +325,31 @@ export default function PetaInteraktif({
     if (latest) setSelectedLaporan(latest);
   }, [laporanList])
 
-  const [filterJenis, setFilterJenis] = useState({ kekeringan: true, geolistrik: true, droping: true })
+  const [filterJenis, setFilterJenis] = useState({ kekeringan: true, geolistrik: false, droping: false })
 
   useEffect(() => {
+    if (pathname.endsWith('/potensi-kekeringan')) {
+      setShowPotensiKekeringan(true)
+      setIsPotensiLegendExpanded(true)
+      setIsPotensiDetailExpanded(true)
+      setFilterJenis({ kekeringan: false, geolistrik: false, droping: false })
+    }
+    if (pathname.endsWith('/mitigasi-kekeringan')) {
+      setShowPotensiKekeringan(false)
+      setFilterJenis({ kekeringan: true, geolistrik: false, droping: true })
+    }
     const layer = new URLSearchParams(window.location.search).get('layer')
+    const catalogLayers: Record<string, IndicatorKey | 'batas_wilayah' | 'geolistrik'> = {
+      batas_wilayah: 'batas_wilayah', embung: 'embung', kekeringan: 'kekeringan', mataAir: 'mataAir', droping: 'droping', geolistrik: 'geolistrik',
+    }
+    if (layer && catalogLayers[layer]) {
+      const selected = catalogLayers[layer]
+      setShowKecamatan(selected === 'batas_wilayah')
+      setShowDesa(false)
+      setShowPotensiKekeringan(false)
+      setFilterJenis({ kekeringan: selected === 'kekeringan', geolistrik: selected === 'geolistrik', droping: selected === 'droping' })
+      if (selected !== 'batas_wilayah' && selected !== 'geolistrik') setShowIndicators({ kekeringan: selected === 'kekeringan', droping: selected === 'droping', mataAir: selected === 'mataAir', embung: selected === 'embung' })
+    }
     if (layer === 'kekeringan' || layer === 'geolistrik' || layer === 'droping') {
       setFilterJenis({ kekeringan: layer === 'kekeringan', geolistrik: layer === 'geolistrik', droping: layer === 'droping' })
     } else if (layer === 'analisis-kekeringan') {
@@ -335,7 +357,7 @@ export default function PetaInteraktif({
       setIsPotensiLegendExpanded(true)
       setIsPotensiDetailExpanded(true)
     }
-  }, [])
+  }, [pathname])
 
   const hideLayerPanel = isModeLapor;
   const RADIUS_METERS = radiusKm * 1000
@@ -362,48 +384,42 @@ export default function PetaInteraktif({
         })
         .catch(() => setGeoKecamatan(null));
 
-      fetch('/api/peta/poligon-desa', { headers })
-        .then(res => {
-          if (!res.ok) return { type: 'FeatureCollection', features: [] };
-          return res.json();
-        })
-        .then(json => {
-          const raw = json.data || json;
-          let geoData = null;
-          if (raw && raw.type === 'FeatureCollection') geoData = raw;
-          else if (Array.isArray(raw)) geoData = { type: 'FeatureCollection', features: raw };
-          setGeoDesa(geoData || null);
-        })
-        .catch(() => setGeoDesa(null));
-
-      fetch('/api/peta/indikator', { cache: 'no-store' })
-        .then((res) => {
-          if (!res.ok) throw new Error('Gagal memuat layer indikator');
-          return res.json();
-        })
-        .then((json) => {
-          setIndicatorLayers({
-            kekeringan: json.layers?.kekeringan || null,
-            droping: json.layers?.droping || null,
-            mataAir: json.layers?.mataAir || null,
-            embung: json.layers?.embung || null,
-          });
-          setIndicatorUnavailable(Array.isArray(json.unavailable) ? json.unavailable : []);
-        })
-        .catch(() => setIndicatorUnavailable(['kekeringan', 'droping', 'mataAir', 'embung']));
-
-      fetch('/api/peta/potensi-kekeringan', { cache: 'no-store' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((json) => {
-          if (json?.success && json.data?.image_url && Array.isArray(json.data?.bounds)) {
-            setPotensiLayer(json.data);
-          } else {
-            setPotensiLayer(null);
-          }
-        })
-        .catch(() => setPotensiLayer(null));
     }
   }, [hideLayerPanel])
+
+  useEffect(() => {
+    if (hideLayerPanel || !showDesa || geoDesa) return
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {}
+    fetch('/api/peta/poligon-desa', { headers })
+      .then((res) => res.ok ? res.json() : null)
+      .then((json) => {
+        const raw = json?.data || json
+        setGeoDesa(raw?.type === 'FeatureCollection' ? raw : Array.isArray(raw) ? { type: 'FeatureCollection', features: raw } : null)
+      })
+      .catch(() => setGeoDesa(null))
+  }, [hideLayerPanel, showDesa, geoDesa])
+
+  // Layer tambahan baru diambil saat pengguna meminta tampilkan.
+  useEffect(() => {
+    if (hideLayerPanel || !Object.values(showIndicators).some(Boolean)) return;
+    if (Object.values(indicatorLayers).some(Boolean)) return;
+    fetch('/api/peta/indikator', { cache: 'no-store' })
+      .then((res) => { if (!res.ok) throw new Error('Gagal memuat layer indikator'); return res.json() })
+      .then((json) => {
+        setIndicatorLayers({ kekeringan: json.layers?.kekeringan || null, droping: json.layers?.droping || null, mataAir: json.layers?.mataAir || null, embung: json.layers?.embung || null });
+        setIndicatorUnavailable(Array.isArray(json.unavailable) ? json.unavailable : []);
+      })
+      .catch(() => setIndicatorUnavailable(['kekeringan', 'droping', 'mataAir', 'embung']));
+  }, [hideLayerPanel, showIndicators, indicatorLayers]);
+
+  useEffect(() => {
+    if (hideLayerPanel || !showPotensiKekeringan || potensiLayer) return;
+    fetch('/api/peta/potensi-kekeringan', { cache: 'no-store' })
+      .then((res) => res.ok ? res.json() : null)
+      .then((json) => setPotensiLayer(json?.success && json.data?.image_url && Array.isArray(json.data?.bounds) ? json.data : null))
+      .catch(() => setPotensiLayer(null));
+  }, [hideLayerPanel, showPotensiKekeringan, potensiLayer]);
 
   const geoKabupatenOutline = useMemo(() => {
     const mergeData = (data: any) => {
@@ -850,8 +866,7 @@ export default function PetaInteraktif({
             <Pane name="kabupaten-pane" style={{ zIndex: 420 }}>
               {showKabupaten && geoKabupatenOutline && (
                 <>
-                  <GeoJSON interactive={false} data={geoKabupatenOutline} style={{ color: '#FFFFFF', weight: isSatellite ? 7 : 6, opacity: 0.95, fillOpacity: 0 }} />
-                  <GeoJSON interactive={false} data={geoKabupatenOutline} style={{ color: isSatellite ? '#FF8A24' : '#292524', weight: 3, opacity: 1, fillOpacity: 0, dashArray: isSatellite ? undefined : '10 8' }} />
+                  <GeoJSON interactive={false} data={geoKabupatenOutline} style={{ color: '#111827', weight: 2, opacity: 0.9, fillOpacity: 0 }} />
                 </>
               )}
             </Pane>
@@ -1034,6 +1049,10 @@ export default function PetaInteraktif({
                       )}
                     </div>
                   </div>
+                  {getJenisLaporan(selectedLaporan) === 'droping' && <div>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Volume air dimohon</div>
+                    <div style={{ fontWeight: 600, color: '#0f172a' }}>{Number(selectedLaporan.volume_air || 0).toLocaleString('id-ID')} liter</div>
+                  </div>}
                   {(() => {
                     const info = getStatusInfo(getReportStatus(selectedLaporan));
                     return (

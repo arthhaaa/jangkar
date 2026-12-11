@@ -6,7 +6,6 @@ import Link from "next/link";
 import Image from "next/image";
 import Navbar from "@/components/Navbar";
 import KatalogDataPreview from "@/components/KatalogDataPreview";
-import DashboardMapPreview from "@/components/DashboardMapPreview";
 import GeolistrikInfo from "@/components/GeolistrikInfo";
 import {
   MapPin,
@@ -172,9 +171,21 @@ export default function HomePage() {
                   borderRadius: "20px",
                   boxShadow: "0 8px 28px rgba(0,0,0,0.18)",
                   overflow: "hidden",
+                  background: "linear-gradient(145deg, #fff7f7, #fce7e7)",
                 }}
               >
-                <DashboardMapPreview />
+                <Image
+                  src="/images/peta-jember-merah-transparan.png"
+                  alt="Peta Kabupaten Jember dengan pembagian wilayah kecamatan"
+                  fill
+                  priority
+                  sizes="(max-width: 900px) 100vw, 50vw"
+                  style={{ objectFit: "contain", padding: 8 }}
+                />
+                <div style={{ position: "absolute", top: 16, left: 16, zIndex: 2, display: "inline-flex", alignItems: "center", gap: 8, padding: "9px 13px", border: "1px solid rgba(255,255,255,.8)", borderRadius: 999, background: "rgba(255,255,255,.94)", color: "#991b1b", boxShadow: "0 4px 14px rgba(15,23,42,.12)", backdropFilter: "blur(6px)" }}>
+                  <MapPin size={16} aria-hidden="true" />
+                  <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".04em" }}>PETA KABUPATEN JEMBER</span>
+                </div>
               </div>
             </div>
           </div>

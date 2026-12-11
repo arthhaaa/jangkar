@@ -30,18 +30,19 @@ export async function GET(req: Request) {
       }),
     ]);
     const layers = response.data?.data?.layers || {};
-    const reportsById = (apiResponse: any) => new Map<string, any>(
-      extractReportRows(apiResponse)
-        .filter((item: any) => item?.id != null || item?.id_laporan != null)
-        .map((item: any) => [String(item.id ?? item.id_laporan), item]),
+    const reportRows = (apiResponse: any) => extractReportRows(apiResponse);
+    const reportsById = (reports: any[]) => new Map<string, any>(
+      reports
+        .filter((item: any) => item?.id != null || item?.id_laporan != null || item?.laporan_id != null)
+        .map((item: any) => [String(item.id ?? item.id_laporan ?? item.laporan_id), item]),
     );
     const parseFeatures = (collection: any, jenis: string) => {
       if (!Array.isArray(collection?.features)) return [];
       return collection.features.flatMap((feature: any) => {
-        const coordinates = feature?.geometry?.coordinates;
-        if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
         const properties = feature.properties || {};
         const id = properties.id ?? properties.id_laporan ?? properties.laporan_id ?? feature.id;
+        const coordinates = parsePointCoordinates(feature?.geometry) || parseReportCoordinates(properties);
+        if (!coordinates) return [];
         return [{ ...properties, ...(id != null ? { id: String(id) } : {}), jenis_laporan: jenis, koordinat: coordinates }];
       });
     };
@@ -52,9 +53,26 @@ export async function GET(req: Request) {
         ...report,
         jenis_laporan: feature.jenis_laporan,
         koordinat: feature.koordinat,
-        id: String(report?.id ?? report?.id_laporan ?? feature.id ?? feature.id_laporan ?? ''),
+        id: String(report?.id ?? report?.id_laporan ?? report?.laporan_id ?? feature.id ?? feature.id_laporan ?? ''),
       };
     });
+
+    const addReportsMissingFromMap = (features: any[], reports: any[], jenis: string) => {
+      const knownIds = new Set(features.map((item) => String(item.id ?? item.id_laporan ?? item.laporan_id ?? '')).filter(Boolean));
+      return reports.flatMap((report: any) => {
+        const id = report?.id ?? report?.id_laporan ?? report?.laporan_id;
+        const key = id == null ? '' : String(id);
+        if (key && knownIds.has(key)) return [];
+        const coordinates = parseReportCoordinates(report);
+        if (!coordinates) return [];
+        return [{ ...report, ...(key ? { id: key } : {}), jenis_laporan: jenis, koordinat: coordinates }];
+      });
+    };
+
+    const kekeringanRows = reportRows(kekeringanResponse);
+    const droppingRows = reportRows(droppingResponse);
+    const kekeringanFeatures = mergeReports(parseFeatures(layers.kekeringan, 'kekeringan'), reportsById(kekeringanRows));
+    const droppingFeatures = mergeReports(parseFeatures(layers.droping_air, 'droping'), reportsById(droppingRows));
 
     const geolistrikReports = extractReportRows(geolistrikResponse).flatMap((report: any) => {
       const coordinates = parseReportCoordinates(report);
@@ -63,8 +81,8 @@ export async function GET(req: Request) {
     });
 
     return NextResponse.json({
-      kekeringan: mergeReports(parseFeatures(layers.kekeringan, 'kekeringan'), reportsById(kekeringanResponse)),
-      droping: mergeReports(parseFeatures(layers.droping_air, 'droping'), reportsById(droppingResponse)),
+      kekeringan: [...kekeringanFeatures, ...addReportsMissingFromMap(kekeringanFeatures, kekeringanRows, 'kekeringan')],
+      droping: [...droppingFeatures, ...addReportsMissingFromMap(droppingFeatures, droppingRows, 'droping')],
       // Titik mata air adalah indikator sumber air, bukan laporan/pengajuan geolistrik.
       geolistrik: geolistrikReports,
     });

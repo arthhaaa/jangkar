@@ -12,6 +12,7 @@ export async function POST(req: Request) {
     const tahap_feedback = formData.get('tahap_feedback') as string | null;
     const status_berdasarkan_survei = formData.get('status_berdasarkan_survei') as string | null;
     const pesan_feedback = formData.get('pesan_feedback') as string;
+    const volume_air = formData.get('volume_air') as string | null;
     const rawPetugasIds = formData.get('petugas_ids');
     let petugasIds = formData.getAll('petugas_ids[]').map(String).filter(Boolean);
     if (typeof rawPetugasIds === 'string') {
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
     const backendFormData = new FormData();
     backendFormData.append('jenis_feedback', jenis_feedback);
     backendFormData.append('pesan_feedback', pesan_feedback);
+    if (jenis_laporan === 'droping' && jenis_feedback === 'diterima' && volume_air) backendFormData.append('volume_air', volume_air);
     if (jenis_laporan === 'kekeringan' && tahap_feedback) backendFormData.append('tahap_feedback', tahap_feedback);
     if (jenis_laporan === 'kekeringan' && status_berdasarkan_survei) {
       backendFormData.append('status_berdasarkan_survei', status_berdasarkan_survei);

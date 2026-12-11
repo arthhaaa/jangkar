@@ -421,11 +421,9 @@ export default function DroppingAirPage() {
               <div style={{ display: "flex", alignItems: "center", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", overflow: "hidden" }}>
                 <div style={{ padding: "12px 14px", backgroundColor: "#f1f5f9", borderRight: "1px solid #e2e8f0" }}><Droplets size={18} color="#3b82f6" /></div>
                 <input 
-                  type="number" 
-                  value={form.volume_air} 
-                  onChange={(e) => setForm({ ...form, volume_air: Number(e.target.value) })} 
-                  min={1000}
-                  step={1000}
+                  type="text" inputMode="numeric"
+                  value={Number(form.volume_air || 0).toLocaleString('id-ID')}
+                  onChange={(e) => setForm({ ...form, volume_air: Number(e.target.value.replace(/\D/g, '')) })}
                   style={{ width: "100%", backgroundColor: "transparent", fontSize: "14px", fontWeight: 600, padding: "12px", outline: "none", border: "none" }} 
                 />
                 <div style={{ padding: "12px 14px", backgroundColor: "#f1f5f9", borderLeft: "1px solid #e2e8f0", fontSize: "12px", fontWeight: 700, color: "#64748b" }}>LITER</div>

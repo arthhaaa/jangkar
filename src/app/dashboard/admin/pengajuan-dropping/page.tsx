@@ -75,6 +75,7 @@ export default function AdminPengajuanDroppingPage() {
   const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null);
   const [selectedPetugas, setSelectedPetugas] = useState<string[]>([]);
   const [pesanFeedback, setPesanFeedback] = useState("");
+  const [volumeKirim, setVolumeKirim] = useState(0);
   const [fileSurat, setFileSurat] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -158,6 +159,7 @@ export default function AdminPengajuanDroppingPage() {
       formData.append("laporan_id", String(selectedLaporan.id));
       formData.append("jenis_feedback", decision);
       formData.append("pesan_feedback", pesanFeedback.trim() || "Pengajuan disetujui dan petugas ditugaskan.");
+      if (decision === "diterima") formData.append("volume_air", String(volumeKirim || selectedLaporan.volume_air || 0));
       if (fileSurat) formData.append("surat_tugas", fileSurat);
       if (decision === "diterima") formData.append("petugas_ids", JSON.stringify(selectedPetugas));
 
@@ -183,6 +185,7 @@ export default function AdminPengajuanDroppingPage() {
     setSelectedLaporan(laporan);
     setSelectedPetugas([]);
     setPesanFeedback("");
+    setVolumeKirim(Number(laporan.volume_air || 0));
     setFileSurat(null);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -215,7 +218,7 @@ export default function AdminPengajuanDroppingPage() {
             <Info label="Pelapor" value={selectedLaporan.nama_pelapor || selectedLaporan.nama || "-"} />
             <Info label="Kontak" value={selectedLaporan.kontak_pelapor || "-"} />
             <Info label="Sektor pengguna" value={formatSektor(selectedLaporan)} />
-            <Info label="Volume" value={selectedLaporan.volume_air ? `${selectedLaporan.volume_air} liter` : "-"} />
+            <Info label="Volume yang dimohon" value={selectedLaporan.volume_air ? `${Number(selectedLaporan.volume_air).toLocaleString("id-ID")} liter` : "-"} />
           </div>
 
           <section style={sectionStyle}>
@@ -238,6 +241,11 @@ export default function AdminPengajuanDroppingPage() {
 
           {laporanMasihMenunggu(selectedLaporan) ? (
             <>
+              <section style={sectionStyle}>
+                <label htmlFor="volume-dropping-admin" style={{ ...labelStyle, display: "block", marginBottom: 6 }}>Volume air yang akan dikirim (liter)</label>
+                <input id="volume-dropping-admin" type="text" inputMode="numeric" value={Number(volumeKirim || 0).toLocaleString("id-ID")} onChange={(event) => setVolumeKirim(Number(event.target.value.replace(/\D/g, "")))} style={inputStyle} />
+                <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 11 }}>Jumlah kirim dapat berbeda dari permohonan; angka ini akan menjadi acuan petugas.</p>
+              </section>
               <section style={sectionStyle}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                   <div style={{ color: "#0f172a", fontWeight: 700, display: "flex", gap: 7, alignItems: "center" }}><Users size={17} /> Petugas ditugaskan</div>

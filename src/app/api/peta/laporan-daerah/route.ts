@@ -62,7 +62,7 @@ export async function GET() {
       fetchReports('/laporan-droping-air'),
       fetchReports('/laporan-geolistrik'),
     ]);
-    const byId = (rows: any[]) => new Map(rows.map((report) => [String(report.id ?? report.id_laporan), report]));
+    const byId = (rows: any[]) => new Map(rows.map((report) => [String(report.id ?? report.id_laporan ?? report.laporan_id), report]));
     const mergeDetails = (features: any[], reports: any[]) => {
       const details = byId(reports);
       return features.map((feature) => ({

@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 
 export async function GET(request: NextRequest) {
-  const kode = request.nextUrl.searchParams.get('kode') || 'potensi-kekeringan-jember';
-
   try {
-    const response = await apiClient.get(`/analisis-potensi-kekeringan/${encodeURIComponent(kode)}/image`, {
+    let kode = request.nextUrl.searchParams.get('kode');
+    if (!kode) {
+      const metadata = await apiClient.get('/analisis-potensi-kekeringan');
+      kode = metadata.data?.data?.kode || 'potensi-kekeringan-jember';
+    }
+    const resolvedKode = kode || 'potensi-kekeringan-jember';
+    const response = await apiClient.get(`/analisis-potensi-kekeringan/${encodeURIComponent(resolvedKode)}/image`, {
       responseType: 'arraybuffer',
     });
 

@@ -9,7 +9,12 @@ import { User } from "lucide-react";
 export default function Navbar() {
   const pathname = usePathname();
   const [hidden, setHidden] = useState(false);
+  const [isPetaMenuOpen, setIsPetaMenuOpen] = useState(false);
   const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    setIsPetaMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -38,7 +43,7 @@ export default function Navbar() {
         top: 0,
         left: 0,
         right: 0,
-        zIndex: 100,
+        zIndex: 1500,
         padding: "14px 32px",
         display: "flex",
         justifyContent: "space-between",
@@ -101,6 +106,43 @@ export default function Navbar() {
             item.href === "/"
               ? pathname === "/"
               : pathname.startsWith(item.href);
+
+          if (item.label === "Peta") {
+            return (
+              <div key={item.href} style={{ position: "relative" }}>
+                <button
+                  type="button"
+                  aria-haspopup="true"
+                  aria-expanded={isPetaMenuOpen}
+                  onClick={() => setIsPetaMenuOpen((open) => !open)}
+                  style={{
+                    color: "#fff",
+                    border: 0,
+                    fontFamily: "inherit",
+                    fontSize: 15,
+                    fontWeight: isActive ? "bold" : 500,
+                    padding: "8px 24px",
+                    borderRadius: "999px",
+                    background: isActive ? "#7f1d1d" : "transparent",
+                    transition: "background 0.2s",
+                    cursor: "pointer",
+                  }}
+                >
+                  Peta <span aria-hidden="true" style={{ marginLeft: 5 }}>▾</span>
+                </button>
+                {isPetaMenuOpen && (
+                  <div role="menu" aria-label="Pilihan peta" style={{ position: "absolute", top: "calc(100% + 10px)", left: "50%", transform: "translateX(-50%)", minWidth: 230, padding: 6, borderRadius: 12, background: "#fff", boxShadow: "0 8px 24px rgba(15, 23, 42, .2)" }}>
+                    <Link role="menuitem" href="/peta/mitigasi-kekeringan" style={{ display: "block", padding: "10px 12px", borderRadius: 8, color: "#1e293b", textDecoration: "none", fontSize: 14, fontWeight: pathname.endsWith("/mitigasi-kekeringan") ? 700 : 500, background: pathname.endsWith("/mitigasi-kekeringan") ? "#fef2f2" : "#fff" }}>
+                      Peta Mitigasi Kekeringan
+                    </Link>
+                    <Link role="menuitem" href="/peta/potensi-kekeringan" style={{ display: "block", padding: "10px 12px", borderRadius: 8, color: "#1e293b", textDecoration: "none", fontSize: 14, fontWeight: pathname.endsWith("/potensi-kekeringan") ? 700 : 500, background: pathname.endsWith("/potensi-kekeringan") ? "#fef2f2" : "#fff" }}>
+                      Peta Potensi Kekeringan
+                    </Link>
+                  </div>
+                )}
+              </div>
+            );
+          }
 
           return (
             <Link
