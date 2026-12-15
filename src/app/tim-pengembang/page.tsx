@@ -55,7 +55,7 @@ const team = [
     icon: ShieldCheck,
     tone: "green",
     description: "Mendukung pengembangan backend, termasuk pengelolaan data, logika fitur, dan integrasi layanan agar proses aplikasi berjalan terstruktur dan andal.",
-    contacts: [],
+    contacts: [{ label: "Instagram · @habibarrasyid17", href: "https://www.instagram.com/habibarrasyid17/", type: "instagram" }, { label: "LinkedIn · muhammad-habib-ar-rasyid-ashar", href: "https://www.linkedin.com/in/muhammad-habib-ar-rasyid-ashar-94447a330/", type: "linkedin" }, { label: "mhabibarrasyid03@gmail.com", href: "mailto:mhabibarrasyid03@gmail.com", type: "email" }],
   },
   {
     name: "Randy Putranto",
