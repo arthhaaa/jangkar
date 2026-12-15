@@ -5,13 +5,28 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, MapPin, User, Clock, CheckCircle, XCircle, FileText } from 'lucide-react'
 import ModalPopup from '@/components/ModalPopup'
+import { isApiRecord } from '@/lib/report-rows'
+
+type ReportDetail = Record<string, unknown> & {
+  id?: string | number
+  status_efektif?: string
+  status_pengaduan?: string
+  titik_laporan?: string
+  nama_pelapor?: string
+  namaPelapor?: string
+  created_at?: string
+  alamat?: string
+  alamat_lokasi?: string
+  keterangan?: string
+  deskripsi?: string
+}
 
 export default function DetailLaporanPage() {
   const params = useParams()
   const router = useRouter()
   const id = params.id as string
 
-  const [laporan, setLaporan] = useState<any>(null)
+  const [laporan, setLaporan] = useState<ReportDetail | null>(null)
   const [loading, setLoading] = useState(true)
   
   const [popupOpen, setPopupOpen] = useState(false)
@@ -25,7 +40,8 @@ export default function DetailLaporanPage() {
         
         if (res.ok) {
           const data = await res.json()
-          setLaporan(data.data ?? data)
+          const detail = data.data ?? data
+          if (isApiRecord(detail)) setLaporan(detail)
         } else {
           setPopupMsg('Gagal mengambil detail laporan.')
           setPopupOpen(true)
@@ -66,7 +82,7 @@ export default function DetailLaporanPage() {
             <h1 style={{ fontSize: 24, fontWeight: 'bold', marginBottom: 8 }}>Detail Laporan</h1>
             <p style={{ color: '#666', fontSize: 14 }}>ID Laporan: <strong>{laporan.id}</strong></p>
           </div>
-          <div>{renderStatus(laporan.status_efektif || laporan.status_pengaduan)}</div>
+          <div>{renderStatus(laporan.status_efektif || laporan.status_pengaduan || '')}</div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>

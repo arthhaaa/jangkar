@@ -5,9 +5,11 @@ import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-lea
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { Loader2 } from 'lucide-react'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 // Perbaikan ikon marker Leaflet default yang sering hilang di Next.js
-delete (L.Icon.Default.prototype as any)._getIconUrl;
+delete (L.Icon.Default.prototype as L.Icon.Default & { _getIconUrl?: unknown })._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
@@ -62,9 +64,8 @@ export default function PetaFormLokasi({ lokasi, onLocationSelect }: PetaFormLok
     setErrorMsg(null)
 
     try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL;
       // Pastikan backend menerima format desimal standar
-      const res = await fetch(`${API_URL}/v1/wilayah/resolve?lat=${lat}&lng=${lng}`)
+      const res = await fetch(`/api/proxy/wilayah/resolve?lat=${lat}&lng=${lng}`)
       
       if (!res.ok) throw new Error("Gagal mengambil data wilayah")
       
@@ -86,9 +87,10 @@ export default function PetaFormLokasi({ lokasi, onLocationSelect }: PetaFormLok
         setErrorMsg("Titik berada di luar area Jember.")
         onLocationSelect(lat, lng, null)
       }
-    } catch (error: any) {
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
       console.error(error)
-      setErrorMsg(error.message || "Gagal mendeteksi wilayah.")
+      setErrorMsg(apiError.message || "Gagal mendeteksi wilayah.")
       onLocationSelect(lat, lng, null)
     } finally {
       setIsLoading(false)

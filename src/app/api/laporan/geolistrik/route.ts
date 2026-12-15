@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import apiClient from '@/services/api-client';
 import { assertLinkedReportOwner } from '@/lib/linked-report-owner';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function POST(req: Request) {
   try {
@@ -16,11 +18,12 @@ export async function POST(req: Request) {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' },
     });
     return NextResponse.json(response.data);
-  } catch (error: any) {
-    console.error('Gagal mengirim pengajuan geolistrik:', error.response?.data || error.message);
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error('Gagal mengirim pengajuan geolistrik:', apiError.response?.data || apiError.message);
     return NextResponse.json(
-      { message: error.message || error.response?.data?.message || 'Gagal mengirim pengajuan geolistrik.' },
-      { status: error.status || error.response?.status || 500 },
+      { message: apiError.message || apiError.response?.data?.message || 'Gagal mengirim pengajuan geolistrik.' },
+      { status: apiError.status || apiError.response?.status || 500 },
     );
   }
 }

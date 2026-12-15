@@ -11,6 +11,8 @@ import Navbar from "@/components/Navbar";
 import ImageUploadField from "@/components/ImageUploadField";
 import { notifyReportsUpdated } from "@/lib/report-events";
 import { showPopupNotification } from "@/lib/popup-notifications";
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
   ssr: false,
@@ -87,10 +89,11 @@ export default function LaporanPage() {
         if (!response.ok) throw new Error(data?.message || 'Pencarian alamat gagal.');
         setAddressSuggestions(Array.isArray(data?.results) ? data.results : []);
         if (!data?.results?.length) setAddressSearchMessage('Alamat belum ditemukan. Coba nama jalan atau tempat yang lebih lengkap.');
-      } catch (error: any) {
-        if (error.name !== 'AbortError') {
+      } catch (error) {
+        const apiError = toApiErrorInfo(error);
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
           setAddressSuggestions([]);
-          setAddressSearchMessage(error.message || 'Pencarian alamat sedang tidak tersedia.');
+          setAddressSearchMessage(apiError.message || 'Pencarian alamat sedang tidak tersedia.');
         }
       } finally {
         if (!controller.signal.aborted) setIsSearchingAddress(false);
@@ -124,8 +127,7 @@ export default function LaporanPage() {
     setWilayah({ kecamatan: 'Mendeteksi...', desa: 'Mendeteksi...' });
 
     try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL;
-      const response = await fetch(`${API_URL}/v1/wilayah/resolve?lat=${lat}&lng=${lng}`);
+      const response = await fetch(`/api/proxy/wilayah/resolve?lat=${lat}&lng=${lng}`);
       if (!response.ok) throw new Error('Gagal menentukan desa dari titik alamat.');
       const json = await response.json();
       const data = json.data || json;
@@ -143,9 +145,10 @@ export default function LaporanPage() {
         handleLocationSelect(lat, lng, null);
         setAddressSearchMessage('Alamat yang dipilih berada di luar wilayah Jember. Pilih alamat lain atau tandai lokasi di peta.');
       }
-    } catch (error: any) {
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
       handleLocationSelect(lat, lng, null);
-      setAddressSearchMessage(error.message || 'Gagal menentukan desa untuk alamat ini.');
+      setAddressSearchMessage(apiError.message || 'Gagal menentukan desa untuk alamat ini.');
     }
   };
 
@@ -169,8 +172,7 @@ export default function LaporanPage() {
         setForm((f) => ({ ...f, lokasi: [lat, lng] }));
         
         try {
-          const API_URL = process.env.NEXT_PUBLIC_API_URL;
-          const res = await fetch(`${API_URL}/v1/wilayah/resolve?lat=${lat}&lng=${lng}`);
+          const res = await fetch(`/api/proxy/wilayah/resolve?lat=${lat}&lng=${lng}`);
           if (!res.ok) throw new Error("Gagal mengambil data wilayah");
           const json = await res.json();
           const data = json.data || json;
@@ -185,7 +187,8 @@ export default function LaporanPage() {
              handleLocationSelect(lat, lng, null);
              const message = "Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual."; setErrorMsg(message); showPopupNotification('error', message);
           }
-        } catch (error: any) {
+        } catch (error) {
+    const apiError = toApiErrorInfo(error);
           setForm((current) => ({ ...current, lokasi: [lat, lng], id_desa: '', kecamatan: '' }));
           setWilayah({ kecamatan: 'Belum terdeteksi', desa: 'Pilih titik pada peta', });
           const message = "Lokasi GPS berhasil didapat, tetapi koordinat belum dapat dicocokkan dengan desa/kecamatan. Coba pilih titik pada peta atau ulangi beberapa saat lagi.";
@@ -235,11 +238,10 @@ export default function LaporanPage() {
 
     setSubmitting(true);
     try {
-      const API_URL = process.env.NEXT_PUBLIC_API_URL;
       const headers: HeadersInit = { Accept: "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_URL}/v1/laporan-kekeringan`, { method: "POST", headers, body: fd });
+      const res = await fetch('/api/proxy/laporan-kekeringan', { method: "POST", headers, body: fd });
       const data = await res.json().catch(() => ({}));
       
       if (!res.ok) throw new Error(data?.message || "Gagal mengirim laporan.");
@@ -251,8 +253,9 @@ export default function LaporanPage() {
       setWilayah({ kecamatan: "-", desa: "-" });
       setFotos([]);
       setIsChecked(false);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Terjadi kesalahan.");
+    } catch (err) {
+    const apiError = toApiErrorInfo(err);
+      setErrorMsg(apiError.message || "Terjadi kesalahan.");
     } finally {
       setSubmitting(false);
     }

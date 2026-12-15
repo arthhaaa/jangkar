@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ArrowDownToLine, Database, Search, Plus, Pencil, Trash2, X, UploadCloud } from 'lucide-react'
 import { KATALOG_DATA_DEFAULT, resolveKatalogPhoto, type KatalogDataset } from '@/lib/katalog-data'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 const valueOf = (row: any, ...keys: string[]) => {
   for (const key of keys) {
@@ -86,7 +88,8 @@ export default function KatalogDataPage() {
       const refresh = await fetch('/api/katalog', { cache: 'no-store' }).then((res) => res.json())
       setDatasets(Array.isArray(refresh.data) ? refresh.data : datasets)
       setEditing(null); setFormOpen(false); setForm(emptyForm); setDatasetFile(null); setMessage('Dataset berhasil disimpan.')
-    } catch (error: any) { setMessage(error.message || 'Gagal menyimpan dataset.') }
+    } catch (error) {
+    const apiError = toApiErrorInfo(error); setMessage(apiError.message || 'Gagal menyimpan dataset.') }
     finally { setSaving(false) }
   }
 
@@ -97,7 +100,8 @@ export default function KatalogDataPage() {
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.message || 'Gagal menghapus dataset.')
       setDatasets((current) => current.filter((row) => (row.id ?? row.slug) !== itemId)); setMessage('Dataset berhasil dihapus.')
-    } catch (error: any) { setMessage(error.message || 'Gagal menghapus dataset.') }
+    } catch (error) {
+    const apiError = toApiErrorInfo(error); setMessage(apiError.message || 'Gagal menghapus dataset.') }
   }
 
   const filtered = useMemo(() => {

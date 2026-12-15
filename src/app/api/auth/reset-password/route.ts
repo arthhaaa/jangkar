@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import apiClient from '@/services/api-client'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function POST(request: Request) {
   try {
@@ -24,19 +26,20 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json({ success: true, message: response.data?.message || 'Password berhasil diperbarui.' })
-  } catch (error: any) {
-    const status = error.response?.status
-    const backendMessage = error.response?.data?.message
-    const fieldMessage = error.response?.data?.errors?.token?.[0]
-      || error.response?.data?.errors?.email?.[0]
-      || error.response?.data?.errors?.password?.[0]
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    const status = apiError.response?.status
+    const backendMessage = apiError.response?.data?.message
+    const fieldMessage = apiError.response?.data?.errors?.token?.[0]
+      || apiError.response?.data?.errors?.email?.[0]
+      || apiError.response?.data?.errors?.password?.[0]
     const message = fieldMessage || backendMessage
       || (status === 422 ? 'Tautan tidak valid atau sudah kedaluwarsa. Minta tautan reset baru.' : 'Password belum dapat diperbarui. Coba lagi.')
 
     if (status === 404) {
       return NextResponse.json({ success: false, message: 'Layanan reset password belum tersedia di server.' }, { status: 503 })
     }
-    console.error('Gagal reset password:', error.response?.data || error.message)
+    console.error('Gagal reset password:', apiError.response?.data || apiError.message)
     return NextResponse.json({ success: false, message }, { status: status && status < 500 ? status : 502 })
   }
 }

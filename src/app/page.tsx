@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isApiRecord } from '@/lib/report-rows';
 
 import Link from "next/link";
 import Image from "next/image";
@@ -49,12 +50,16 @@ export default function HomePage() {
       .then((payload) => {
         if (!masihAktif) return;
         const hasil = { kekeringan: 0, droping: 0, geolistrik: 0 };
-        (Array.isArray(payload?.laporan) ? payload.laporan : []).forEach((laporan: any) => {
+        const laporanList = isApiRecord(payload) && Array.isArray(payload.laporan) ? payload.laporan.filter(isApiRecord) : [];
+        laporanList.forEach((laporan) => {
           const jenis = [laporan.jenis_laporan, laporan.titik_laporan, laporan.jenis, laporan.tipe, laporan.kategori, laporan.jenis_pengajuan]
             .filter((value) => typeof value === 'string' && value.trim()).join(' ').toLowerCase();
           const kategori = jenis.includes('geo') || jenis.includes('listrik') ? 'geolistrik'
             : jenis.includes('drop') ? 'droping' : jenis.includes('kering') ? 'kekeringan' : null;
-          const koordinat = laporan.koordinat?.coordinates ?? laporan.koordinat;
+          const koordinatValue = laporan.koordinat;
+          const koordinat = typeof koordinatValue === 'object' && koordinatValue !== null && !Array.isArray(koordinatValue)
+            ? (koordinatValue as Record<string, unknown>).coordinates
+            : koordinatValue;
           if (!kategori || !Array.isArray(koordinat) || koordinat.length < 2) return;
           hasil[kategori] += 1;
         });

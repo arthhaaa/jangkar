@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import apiClient from '@/services/api-client'
 import { ENDPOINTS, AUTH_COOKIE_NAME } from '@/services/endpoint'
 import { ROLE_FROM_LARAVEL, type UserProfile } from '@/types/user'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function GET() {
   try {
@@ -54,12 +56,13 @@ export async function GET() {
       success: true,
       data: userProfile,
     })
-  } catch (error: any) {
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
     console.error('=== ME ERROR ===')
-    console.error(error.message)
-    console.error(error.response?.data)
+    console.error(apiError.message)
+    console.error(apiError.response?.data)
 
-    const status = error.response?.status ?? 500
+    const status = apiError.response?.status ?? 500
     return NextResponse.json(
       { success: false, message: 'Gagal ambil data user' },
       { status }

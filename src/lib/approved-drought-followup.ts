@@ -9,14 +9,31 @@ export type ApprovedDroughtReport = {
   ownerId: string
 }
 
+type ReportRecord = Record<string, unknown> & {
+  desa?: string | number | Record<string, unknown>;
+  feedbacks?: Record<string, unknown>[];
+  feedback_terakhir?: Record<string, unknown>;
+  latest_feedback?: Record<string, unknown>;
+  lokasi?: { coordinates?: unknown };
+  koordinat_lokasi?: { coordinates?: unknown };
+};
+
+function asReportRecord(value: unknown): ReportRecord | null {
+  return typeof value === 'object' && value !== null ? value as ReportRecord : null;
+}
+
 export async function loadApprovedDroughtReport(id: string): Promise<ApprovedDroughtReport> {
   const response = await fetch('/api/peta/laporan-daerah', {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
   })
   if (!response.ok) throw new Error('Laporan kekeringan tidak dapat dimuat.')
-  const payload = await response.json()
-  const report = (Array.isArray(payload?.laporan) ? payload.laporan : []).find((item: any) =>
+  const payload: unknown = await response.json()
+  const payloadRecord = asReportRecord(payload)
+  const reports = Array.isArray(payloadRecord?.laporan)
+    ? payloadRecord.laporan.map(asReportRecord).filter((item): item is ReportRecord => item !== null)
+    : []
+  const report = reports.find((item) =>
     String(item.id ?? item.id_laporan ?? item.laporan_id) === String(id)
     && item.jenis_laporan === 'kekeringan')
   if (!report) throw new Error('Laporan kekeringan tidak ditemukan.')
@@ -62,9 +79,9 @@ export async function loadApprovedDroughtReport(id: string): Promise<ApprovedDro
   const villageValue = typeof report.desa === 'object' ? report.desa?.nama_desa || report.desa?.nama : report.desa
   const village = String(report.nama_desa ?? villageValue ?? '-')
   let villageId = String(report.id_desa ?? report.desa_id ?? (typeof report.desa === 'object' ? report.desa?.id_desa ?? report.desa?.id : '') ?? '')
-  if (!villageId && process.env.NEXT_PUBLIC_API_URL) {
+  if (!villageId) {
     try {
-      const resolved = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/v1/wilayah/resolve?lat=${latitude}&lng=${longitude}`)
+      const resolved = await fetch(`/api/proxy/wilayah/resolve?lat=${latitude}&lng=${longitude}`)
       if (resolved.ok) {
         const data = await resolved.json()
         const area = data?.data || data

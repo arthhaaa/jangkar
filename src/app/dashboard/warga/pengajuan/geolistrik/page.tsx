@@ -10,6 +10,8 @@ import { showPopupNotification } from "@/lib/popup-notifications";
 import {
   FileText, User, Phone, Clock, MapPin, Crosshair, RefreshCw, Send, Home, Loader2, Map
 } from "lucide-react";
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 // Import Peta (Menggunakan PetaFormLokasi yang sudah kita buat sebelumnya)
 const PetaFormLokasi = dynamic(() => import("@/components/PetaFormLokasi"), {
@@ -107,8 +109,7 @@ export default function PengajuanGeolistrikPage() {
         setForm((f) => ({ ...f, lokasi: [lat, lng] }));
         
         try {
-          const API_URL = process.env.NEXT_PUBLIC_API_URL;
-          const res = await fetch(`${API_URL}/v1/wilayah/resolve?lat=${lat}&lng=${lng}`);
+          const res = await fetch(`/api/proxy/wilayah/resolve?lat=${lat}&lng=${lng}`);
           if (!res.ok) throw new Error("Gagal mengambil data wilayah");
           
           const json = await res.json();
@@ -123,7 +124,8 @@ export default function PengajuanGeolistrikPage() {
              handleLocationSelect(lat, lng, null);
              const message = "Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual."; setErrorMsg(message); showPopupNotification('error', message);
           }
-        } catch (error: any) {
+        } catch (error) {
+    const apiError = toApiErrorInfo(error);
           handleLocationSelect(lat, lng, null);
           const message = "Gagal mendeteksi wilayah. Pastikan koneksi internet stabil."; setErrorMsg(message); showPopupNotification('error', message);
         } finally {
@@ -187,9 +189,10 @@ export default function PengajuanGeolistrikPage() {
       setWilayah({ kecamatan: "-", desa: "-" });
       setFotos([]);
       setIsChecked(false);
-    } catch (err: any) {
-      if (isOwnerWarning(String(err.message || ""))) setOwnerWarning(err.message);
-      else setErrorMsg(err.message || "Terjadi kesalahan saat mengirim.");
+    } catch (err) {
+      const apiError = toApiErrorInfo(err);
+      if (isOwnerWarning(String(apiError.message || ""))) setOwnerWarning(String(apiError.message));
+      else setErrorMsg(apiError.message || "Terjadi kesalahan saat mengirim.");
     } finally {
       setSubmitting(false);
     }

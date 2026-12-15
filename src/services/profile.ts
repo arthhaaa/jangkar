@@ -1,10 +1,10 @@
-import type { UserProfile } from '@/types/user'
+import type { ProfileUpdatePayload } from '@/types/user'
 
 /**
  * Update profile — dipakai di CLIENT COMPONENT.
  * Fetch ke BFF Next.js (cookie otomatis dari browser).
  */
-export async function updateProfile(data: Partial<UserProfile>) {
+export async function updateProfile(data: ProfileUpdatePayload) {
   const res = await fetch('/api/profile', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

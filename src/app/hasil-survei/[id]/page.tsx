@@ -6,8 +6,42 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ClipboardList, ExternalLink, MapPin } from 'lucide-react'
 import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getTeamPetugasNames } from '@/lib/team-petugas'
+import { isApiRecord, type ApiRecord } from '@/lib/report-rows'
 
-type SurveyPoint = Record<string, any>
+type SurveyPoint = ApiRecord & {
+  id?: string | number
+  id_laporan?: string | number
+  jenis_laporan?: string
+  survei_terpilih?: SurveyPoint
+  surveis?: SurveyPoint[]
+  waktu_survei?: string
+  jam_survei?: string
+  created_at?: string
+  waktu_penginputan?: string
+  tanggal_survei?: string
+  dokumentasi_survei_url?: string
+  dokumentasi_url?: string
+  nama_desa?: string
+  desa?: string | (ApiRecord & { nama_desa?: string; nama?: string })
+  alamat_lokasi?: string
+  alamat?: string
+  nomor_tiket?: string | number
+  no_tiket?: string | number
+  tanggal_pelaporan?: string
+  tanggal?: string
+  nama_petugas_survei?: string
+  nama_petugas?: string
+  koordinat?: unknown
+  latitude?: string | number
+  longitude?: string | number
+  deskripsi?: string
+  keterangan?: string
+  uraian?: string
+  catatan_hasil?: string
+  hasil_survei?: string
+  kondisi_survei?: string
+  rekomendasi?: string
+}
 
 function formatDate(value?: string) {
   if (!value) return 'Belum tersedia'
@@ -48,7 +82,8 @@ export default function HasilSurveiPage() {
         return response.json()
       })
       .then((data) => {
-        const found = (Array.isArray(data?.laporan) ? data.laporan : []).find((item: SurveyPoint) =>
+        const rows = isApiRecord(data) && Array.isArray(data.laporan) ? data.laporan.filter(isApiRecord) : []
+        const found = rows.find((item) =>
           String(item.id ?? item.id_laporan) === String(params.id)
           && (item.jenis_laporan === 'geolistrik' || item.jenis_laporan === 'survei_geolistrik'))
         if (active) {

@@ -7,6 +7,8 @@ import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
 import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { resolveReportPhotoUrl } from "@/lib/report-photos";
 import { getCompletedSurveyTickets } from "@/lib/survey-session";
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 type Tab = "tugas" | "riwayat";
 
@@ -144,8 +146,9 @@ export default function PetugasSurveiPage() {
           ...unwrapList(reportData.geolistrik).map((item) => ({ ...item, jenis_laporan: "geolistrik" })),
         ]);
         setSurveiList(unwrapList(historyData));
-      } catch (error: any) {
-        if (!cancelled) setErrorMsg(error.message || "Gagal memuat data survei.");
+      } catch (error) {
+    const apiError = toApiErrorInfo(error);
+        if (!cancelled) setErrorMsg(apiError.message || "Gagal memuat data survei.");
       } finally {
         if (!cancelled) setLoading(false);
       }

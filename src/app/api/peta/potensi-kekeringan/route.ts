@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 import { ENDPOINTS } from '@/services/endpoint';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function GET() {
   try {
@@ -22,11 +24,12 @@ export async function GET() {
         image_url: `/api/peta/potensi-kekeringan/image?kode=${encodeURIComponent(payload.kode)}`,
       },
     });
-  } catch (error: any) {
-    console.error('Gagal mengambil analisis potensi kekeringan:', error?.response?.data || error?.message);
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error('Gagal mengambil analisis potensi kekeringan:', apiError?.response?.data || apiError?.message);
     return NextResponse.json(
       { success: false, message: 'Gagal memuat layer analisis potensi kekeringan.', data: null },
-      { status: error?.response?.status || 500 }
+      { status: apiError?.response?.status || 500 }
     );
   }
 }

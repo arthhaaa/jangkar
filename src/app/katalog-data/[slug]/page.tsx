@@ -58,11 +58,14 @@ const editorial: Record<string, { lead: string; paragraphs: string[]; points: st
   },
 }
 
+type PotensiLegendItem = { kelas: number; warna?: string; label?: string; rentang_teks?: string; min?: number; max?: number; persentase?: number };
+type PotensiData = { legenda?: PotensiLegendItem[]; tahun?: string | number; metode_klasifikasi?: string };
+
 export default function KatalogDetailPage() {
   const params = useParams<{ slug: string }>()
   const [dataset, setDataset] = useState<KatalogDataset | null>(null)
   const [loading, setLoading] = useState(true)
-  const [potensiData, setPotensiData] = useState<any>(null)
+  const [potensiData, setPotensiData] = useState<PotensiData | null>(null)
   useEffect(() => {
     let active = true
     fetch('/api/katalog', { cache: 'no-store' }).then((response) => response.json()).then((json) => {
@@ -116,7 +119,7 @@ export default function KatalogDetailPage() {
       <article className="catalog-detail-article">
         <section><h2>Tentang dataset ini</h2>{article.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</section>
         <section><h2>Informasi yang tersedia</h2><ul>{article.points.map((point) => <li key={point}>{point}</li>)}</ul></section>
-        {dataset.slug === 'potensi-kekeringan' && Array.isArray(potensiData?.legenda) && <section><h2>Legenda potensi kekeringan</h2><p>Legenda berikut mengikuti klasifikasi yang disediakan layer peta.</p><div className="catalog-potensi-legend">{potensiData.legenda.map((item: any, index: number) => <div key={`${item.kelas}-${index}`}><span style={{ background: item.warna || '#cbd5e1' }} /><strong>{item.label || `Kelas ${item.kelas}`}</strong><small>{item.rentang_teks || `${item.min ?? ''} – ${item.max ?? ''}`} {item.persentase != null ? `· ${item.persentase}%` : ''}</small></div>)}</div></section>}
+        {dataset.slug === 'potensi-kekeringan' && Array.isArray(potensiData?.legenda) && <section><h2>Legenda potensi kekeringan</h2><p>Legenda berikut mengikuti klasifikasi yang disediakan layer peta.</p><div className="catalog-potensi-legend">{potensiData.legenda.map((item, index) => <div key={`${item.kelas}-${index}`}><span style={{ background: item.warna || '#cbd5e1' }} /><strong>{item.label || `Kelas ${item.kelas}`}</strong><small>{item.rentang_teks || `${item.min ?? ''} – ${item.max ?? ''}`} {item.persentase != null ? `· ${item.persentase}%` : ''}</small></div>)}</div></section>}
         <section className="catalog-detail-reading"><h2>Cara membaca data</h2><p>{article.reading}</p></section>
         <section><h2>Pemanfaatan dan batasan</h2><p>Gunakan dataset ini sebagai bahan belajar dan eksplorasi awal. Periksa atribut, cakupan, dan keterbatasan data sebelum menggunakannya untuk analisis atau pengambilan keputusan. Saat tersedia, bandingkan hasil peta dengan informasi lapangan dan sumber resmi terkait.</p></section>
       </article>

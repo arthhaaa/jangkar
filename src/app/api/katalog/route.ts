@@ -2,18 +2,31 @@ import { NextResponse } from 'next/server'
 import apiClient from '@/services/api-client'
 import { KATALOG_DATA_DEFAULT } from '@/lib/katalog-data'
 import { cookies } from 'next/headers'
+import { toApiErrorInfo } from '@/lib/api-error-info';
 
-function extractRows(value: any): any[] {
-  let current = value
+type CatalogRow = Record<string, unknown> & {
+  id?: string | number;
+  id_user?: string | number;
+  layer_key?: string;
+  slug?: string;
+  user_id?: string | number;
+};
+
+function asRecord(value: unknown): CatalogRow {
+  return typeof value === 'object' && value !== null ? value as CatalogRow : {};
+}
+
+function extractRows(value: unknown): CatalogRow[] {
+  let current: unknown = value
   for (let depth = 0; depth < 4 && current; depth += 1) {
-    if (Array.isArray(current)) return current
-    current = current.data
+    if (Array.isArray(current)) return current.map(asRecord)
+    current = asRecord(current).data
   }
   return []
 }
 
-function combineDefaults(rows: any[]) {
-  const combined = new Map<string, any>(KATALOG_DATA_DEFAULT.map((item) => [item.slug, item]))
+function combineDefaults(rows: CatalogRow[]) {
+  const combined = new Map<string, CatalogRow>(KATALOG_DATA_DEFAULT.map((item) => [item.slug, item]))
   rows.forEach((item) => {
     const slug = String(item.slug || item.layer_key || item.id || '')
     const existing = combined.get(slug) || KATALOG_DATA_DEFAULT.find((row) => row.layer_key === item.layer_key)
@@ -33,8 +46,9 @@ export async function GET() {
       total: data.length,
       data,
     })
-  } catch (error: any) {
-    console.error('Gagal memuat katalog backend:', error.response?.data || error.message)
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error('Gagal memuat katalog backend:', apiError.response?.data || apiError.message)
     return NextResponse.json({
       success: true,
       source: 'default',
@@ -56,11 +70,15 @@ async function readCatalogPayload(request: Request) {
     : request.json()
 }
 
-const getUserId = (user: any) => user?.id ?? user?.id_user ?? user?.user_id
-const getDatasetOwnerId = (dataset: any) => {
+const getUserId = (user: unknown) => {
+  const record = asRecord(user)
+  return record.id ?? record.id_user ?? record.user_id
+}
+const getDatasetOwnerId = (dataset: CatalogRow) => {
   const owner = dataset?.pemilik ?? dataset?.pengunggah ?? dataset?.uploaded_by ?? dataset?.created_by ?? dataset?.user ?? dataset?.owner
-  const value = dataset?.id_user ?? dataset?.user_id ?? dataset?.uploader_id ?? dataset?.pengunggah_id ?? dataset?.created_by_id
-    ?? (typeof owner === 'object' ? owner?.id ?? owner?.id_user ?? owner?.user_id : owner)
+  const ownerRecord = asRecord(owner)
+  const value = dataset.id_user ?? dataset.user_id ?? dataset.uploader_id ?? dataset.pengunggah_id ?? dataset.created_by_id
+    ?? (typeof owner === 'object' ? ownerRecord.id ?? ownerRecord.id_user ?? ownerRecord.user_id : owner)
   return value == null ? '' : String(value)
 }
 
@@ -74,22 +92,19 @@ async function assertDatasetOwner(id: string, token: string) {
     getAuthenticatedUser(token),
     apiClient.get('/katalog', { headers: { Authorization: `Bearer ${token}` } }),
   ])
-  const dataset = extractRows(response.data).find((item: any) => String(item?.id ?? item?.slug ?? '') === id)
+  const dataset = extractRows(response.data).find((item) => String(item.id ?? item.slug ?? '') === id)
   if (!dataset) {
-    const error: any = new Error('Dataset tidak ditemukan.')
-    error.status = 404
+    const error = Object.assign(new Error('Dataset tidak ditemukan.'), { status: 404 })
     throw error
   }
   const userId = getUserId(user)
   const ownerId = getDatasetOwnerId(dataset)
   if (userId == null || !ownerId) {
-    const error: any = new Error('Kepemilikan dataset belum tercatat, sehingga perubahan tidak dapat diverifikasi.')
-    error.status = 403
+    const error = Object.assign(new Error('Kepemilikan dataset belum tercatat, sehingga perubahan tidak dapat diverifikasi.'), { status: 403 })
     throw error
   }
   if (String(userId) !== ownerId) {
-    const error: any = new Error('Hanya akun pengunggah dataset yang dapat mengubah atau menghapusnya.')
-    error.status = 403
+    const error = Object.assign(new Error('Hanya akun pengunggah dataset yang dapat mengubah atau menghapusnya.'), { status: 403 })
     throw error
   }
   return user
@@ -108,8 +123,9 @@ export async function POST(request: Request) {
     }
     const response = await apiClient.post('/katalog', body, { headers: { Authorization: `Bearer ${token}` } })
     return NextResponse.json(response.data, { status: response.status })
-  } catch (error: any) {
-    return NextResponse.json({ message: error.response?.data?.message || error.message || 'Gagal menambahkan katalog.' }, { status: error.status || error.response?.status || 500 })
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    return NextResponse.json({ message: apiError.response?.data?.message || apiError.message || 'Gagal menambahkan katalog.' }, { status: apiError.status || apiError.response?.status || 500 })
   }
 }
 
@@ -123,8 +139,9 @@ export async function PUT(request: Request) {
     await assertDatasetOwner(String(id), token)
     const response = await apiClient.put(`/katalog/${encodeURIComponent(String(id))}`, body, { headers: { Authorization: `Bearer ${token}` } })
     return NextResponse.json(response.data, { status: response.status })
-  } catch (error: any) {
-    return NextResponse.json({ message: error.response?.data?.message || error.message || 'Gagal mengubah katalog.' }, { status: error.status || error.response?.status || 500 })
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    return NextResponse.json({ message: apiError.response?.data?.message || apiError.message || 'Gagal mengubah katalog.' }, { status: apiError.status || apiError.response?.status || 500 })
   }
 }
 
@@ -137,7 +154,8 @@ export async function DELETE(request: Request) {
     await assertDatasetOwner(id, token)
     const response = await apiClient.delete(`/katalog/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } })
     return NextResponse.json(response.data)
-  } catch (error: any) {
-    return NextResponse.json({ message: error.response?.data?.message || error.message || 'Gagal menghapus katalog.' }, { status: error.status || error.response?.status || 500 })
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    return NextResponse.json({ message: apiError.response?.data?.message || apiError.message || 'Gagal menghapus katalog.' }, { status: apiError.status || apiError.response?.status || 500 })
   }
 }

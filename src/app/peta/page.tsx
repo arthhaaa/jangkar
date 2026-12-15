@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import Navbar from '@/components/Navbar'
 import { REPORTS_UPDATED_EVENT, REPORTS_UPDATED_STORAGE_KEY } from '@/lib/report-events'
+import { isApiRecord, type ApiRecord } from '@/lib/report-rows'
 
 const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), {
   ssr: false,
@@ -15,7 +16,7 @@ const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), {
 })
 
 export default function PetaPage() {
-  const [laporanList, setLaporanList] = useState<any[]>([])
+  const [laporanList, setLaporanList] = useState<ApiRecord[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -41,7 +42,7 @@ export default function PetaPage() {
         }
 
         const json = await res.json()
-        if (active) setLaporanList(Array.isArray(json?.laporan) ? json.laporan : [])
+        if (active) setLaporanList(Array.isArray(json?.laporan) ? json.laporan.filter(isApiRecord) : [])
       } catch (error) {
         console.error('Gagal fetch laporan:', error)
         if (active) setLaporanList([])

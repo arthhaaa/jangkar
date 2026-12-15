@@ -34,3 +34,8 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Konfigurasi backend frontend
+
+Atur `BACKEND_API_URL=https://api.sijangkar.com` dan `FRONTEND_PROXY_SECRET` sebagai environment variable server-side di `.env.local` serta hosting (misalnya Vercel). Jangan gunakan prefix `NEXT_PUBLIC_` untuk keduanya, dan jangan commit nilai secret. Proxy browser tersedia di `/api/proxy/...`.
+
+Upload laporan melewati serverless function Vercel; paket request yang melampaui batas payload Hobby (sekitar 4.5 MB) akan ditolak. Kompres foto sebelum upload atau gunakan penyimpanan upload langsung bila file perlu lebih besar.

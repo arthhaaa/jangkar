@@ -6,7 +6,51 @@ import { Bell, X } from 'lucide-react'
 import { getAssignedPetugasIds } from '@/lib/petugas-assignments'
 import { getTeamPetugasNames } from '@/lib/team-petugas'
 
-type AdminReport = Record<string, any>
+type AdminReport = Record<string, unknown> & {
+  admin?: AdminReport
+  alamat_lokasi?: string
+  created_at?: string | number
+  data?: unknown
+  desa?: string | { nama_desa?: string; [key: string]: unknown }
+  dikirim_oleh?: AdminReport
+  feedback?: AdminReport
+  feedback_terakhir?: AdminReport
+  feedbacks?: AdminReport[]
+  history?: unknown
+  id?: string | number
+  id_laporan?: string | number
+  id_petugas?: string | number
+  id_user_petugas?: string | number
+  items?: unknown
+  jenis_feedback?: string
+  jenis_laporan?: string
+  kecamatan?: string | { nama_kecamatan?: string; [key: string]: unknown }
+  latest_feedback?: AdminReport
+  nama?: string
+  nama_admin?: string
+  nama_desa?: string
+  nama_kecamatan?: string
+  nama_petugas?: string
+  nama_panjang?: string
+  nama_panjang_petugas?: string
+  no_tiket?: string | number
+  nomor_tiket?: string | number
+  petugas_id?: string | number
+  petugas_nama?: string
+  petugas?: AdminReport
+  riwayat?: unknown
+  riwayat_penugasan_petugas?: unknown
+  status?: string
+  status_efektif?: string
+  status_laporan?: string
+  status_pengaduan?: string
+  survei_lapangan?: unknown[]
+  surveiLapangan?: unknown[]
+  tahap_feedback?: string
+  tanggal_pelaporan?: string | number
+  user?: AdminReport
+  user_id?: string | number
+}
 type NotificationTab = 'baru' | 'tervalidasi' | 'penugasan'
 type NotificationType = 'semua' | 'survei' | 'pengaduan'
 
@@ -26,16 +70,26 @@ function isNewReport(report: AdminReport) {
   return !settledStatuses.has(getReportStatus(report))
 }
 
-function getRows(payload: any) {
+function isRecord(value: unknown): value is AdminReport {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function getRows(payload: unknown): AdminReport[] {
+  if (!isRecord(payload)) return []
   return ['kekeringan', 'droping', 'geolistrik'].flatMap((key) => {
-    const value = payload?.[key]?.data ?? payload?.[key]
-    return Array.isArray(value) ? value.map((report: AdminReport) => ({ ...report, jenis_laporan: report.jenis_laporan || key })) : []
+    const layer = payload[key]
+    const layerRecord = isRecord(layer) ? layer : null
+    const value = layerRecord?.data ?? layer
+    return Array.isArray(value) ? value.flatMap((item): AdminReport[] => {
+      if (!isRecord(item)) return []
+      return [{ ...item, jenis_laporan: item.jenis_laporan || key }]
+    }) : []
   })
 }
 
-function getHistoryRows(value: any): AdminReport[] {
+function getHistoryRows(value: unknown): AdminReport[] {
   if (Array.isArray(value)) return value.flatMap(getHistoryRows)
-  if (!value || typeof value !== 'object') return []
+  if (!isRecord(value)) return []
   const nested = value.data ?? value.items ?? value.riwayat ?? value.history
   return nested && nested !== value ? getHistoryRows(nested) : [value]
 }
@@ -72,7 +126,7 @@ function getAssignmentEvents(reports: AdminReport[]) {
       petugas: getAssignmentNames(feedback),
       ids: getAssignmentIds(feedback),
     })).filter((event) => event.petugas.length > 0 || event.ids.length > 0)
-    const feedbacks = Array.isArray(report.feedbacks) ? report.feedbacks : []
+    const feedbacks = Array.isArray(report.feedbacks) ? report.feedbacks.filter(isRecord) : []
     const legacyHistory = [...feedbacks, report.feedback_terakhir, report.latest_feedback, report.feedback]
       .filter((feedback, index, all): feedback is AdminReport => Boolean(feedback) && all.indexOf(feedback) === index)
       .map((feedback) => ({
@@ -109,7 +163,7 @@ function getAssignmentEvents(reports: AdminReport[]) {
 }
 
 function getTicket(report: AdminReport) {
-  return report.nomor_tiket ?? report.no_tiket ?? report.id ?? report.id_laporan ?? '-'
+  return String(report.nomor_tiket ?? report.no_tiket ?? report.id ?? report.id_laporan ?? '-')
 }
 
 function getTypeLabel(report: AdminReport) {
@@ -117,7 +171,14 @@ function getTypeLabel(report: AdminReport) {
 }
 
 function getLocation(report: AdminReport) {
-  return report.alamat_lokasi?.split(',')[0] || report.nama_desa || report.desa?.nama_desa || report.desa || 'Lokasi laporan'
+  const address = typeof report.alamat_lokasi === 'string' ? report.alamat_lokasi.split(',')[0] : undefined
+  const village = typeof report.desa === 'object' && report.desa !== null ? report.desa.nama_desa : report.desa
+  return String(address || report.nama_desa || village || 'Lokasi laporan')
+}
+
+function getAreaName(value: AdminReport['desa'] | AdminReport['kecamatan'], key: 'nama_desa' | 'nama_kecamatan') {
+  if (typeof value === 'string') return value
+  return value?.[key]
 }
 
 function formatAssignmentDate(value: string) {
@@ -183,7 +244,7 @@ export default function AdminMapNotifications() {
   const currentReports = useMemo(() => reports.filter((report) => {
     const statusMatches = activeTab === 'baru' ? isNewReport(report) : activeTab === 'tervalidasi' ? !isNewReport(report) : isSurveyReport(report)
     return statusMatches && matchesType(report, typeFilter)
-  }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [activeTab, reports, typeFilter])
+  }).sort((a, b) => new Date(String(b.created_at || b.tanggal_pelaporan || 0)).getTime() - new Date(String(a.created_at || a.tanggal_pelaporan || 0)).getTime()), [activeTab, reports, typeFilter])
   const currentAssignments = useMemo(() => assignments.filter((event) => matchesType(event.report, typeFilter)), [assignments, typeFilter])
 
   if (!isAdmin) return null
@@ -236,7 +297,7 @@ export default function AdminMapNotifications() {
             return <Link key={`${report.jenis_laporan}:${ticket}`} href="/dashboard/admin/validasi/laporan" onClick={() => setIsOpen(false)} style={{ display: 'block', padding: 10, borderBottom: '1px solid #f1f5f9', borderRadius: 8, color: '#0f172a', textDecoration: 'none' }}>
               <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><strong style={{ minWidth: 0, overflow: 'hidden', fontSize: 12, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{getLocation(report)}</strong><span style={{ flexShrink: 0, padding: '3px 7px', borderRadius: 999, background: validated ? '#ecfdf5' : '#fff7ed', color: validated ? '#047857' : '#c2410c', fontSize: 9, fontWeight: 800 }}>{validated ? 'TERVALIDASI' : 'BARU'}</span></span>
               <span style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11 }}>Tiket {ticket} · {getTypeLabel(report)} · {type}</span>
-              <span style={{ display: 'block', marginTop: 3, color: '#94a3b8', fontSize: 10 }}>{[report.desa?.nama_desa || report.nama_desa || report.desa, report.kecamatan?.nama_kecamatan || report.nama_kecamatan || report.kecamatan].filter((value) => typeof value === 'string' && value).join(', ') || 'Wilayah tidak tersedia'}</span>
+              <span style={{ display: 'block', marginTop: 3, color: '#94a3b8', fontSize: 10 }}>{[getAreaName(report.desa, 'nama_desa') || report.nama_desa || report.desa, getAreaName(report.kecamatan, 'nama_kecamatan') || report.nama_kecamatan || report.kecamatan].filter((value): value is string => typeof value === 'string' && Boolean(value)).join(', ') || 'Wilayah tidak tersedia'}</span>
             </Link>
           }) : <div style={{ padding: 24, color: '#64748b', fontSize: 12, textAlign: 'center' }}>Tidak ada laporan pada filter ini.</div>}
         </div>

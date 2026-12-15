@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import apiClient from '@/services/api-client'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function POST(req: Request) {
   try {
@@ -22,18 +24,19 @@ export async function POST(req: Request) {
       },
       { status: 201 }
     )
-  } catch (error: any) {
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
     console.error('=== REGISTER WARGA ERROR ===')
-    console.error(error.message)
-    console.error(error.response?.data)
+    console.error(apiError.message)
+    console.error(apiError.response?.data)
 
     return NextResponse.json(
       {
         success: false,
-        message: error.response?.data?.message ?? 'Gagal registrasi',
-        errors: error.response?.data?.errors,
+        message: apiError.response?.data?.message ?? 'Gagal registrasi',
+        errors: apiError.response?.data?.errors,
       },
-      { status: error.response?.status ?? 500 }
+      { status: apiError.response?.status ?? 500 }
     )
   }
 }

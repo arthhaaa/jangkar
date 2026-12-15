@@ -37,6 +37,11 @@ export interface UserProfile {
   lokasi: GeoJSONPoint | null       // ← TAMBAH INI
 }
 
+export type ProfileUpdatePayload = Partial<UserProfile> & {
+  password_lama?: string
+  password?: string
+}
+
 // Response login dari Laravel
 export interface LoginResponse {
   success: boolean

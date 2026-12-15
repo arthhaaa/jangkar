@@ -10,6 +10,7 @@ import * as turf from '@turf/turf'
 import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets, X, Image as ImageIcon, MapPin, ChevronDown } from 'lucide-react'
 import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getReportStatusLabel } from '@/lib/report-status-label'
+import type { ApiRecord } from '@/lib/report-rows'
 
 // ==========================================
 // 1. KONFIGURASI ICON KUSTOM & DINAMIS
@@ -61,6 +62,66 @@ const createCustomIcon = (jenis: string, status: string) => {
 }
 
 type IndicatorKey = 'kekeringan' | 'droping' | 'mataAir' | 'embung';
+type ReportRecord = ApiRecord & {
+  feedback?: ReportRecord;
+  feedback_terakhir?: ReportRecord;
+  feedbacks?: ReportRecord[];
+  latest_feedback?: ReportRecord;
+  jenis_laporan?: string;
+  status?: string;
+  status_efektif?: string;
+  status_laporan?: string;
+  status_pengaduan?: string;
+  created_at?: string | number;
+  tanggal?: string | number;
+  tanggal_pelaporan?: string | number;
+  waktu_penginputan?: string | number;
+  tanggal_pengajuan?: string | number;
+  id?: string | number;
+  id_laporan?: string | number;
+  alamat_lokasi?: string;
+  desa?: string | ApiRecord;
+  kecamatan?: string | ApiRecord;
+  nomor_tiket?: string | number;
+  no_tiket?: string | number;
+  nama_desa?: string;
+  volume_air?: number | string;
+  nama_pelapor?: string;
+  namaPelapor?: string;
+  jenis_pelapor?: string;
+  sumber_pelapor?: string;
+  sumber_laporan?: string;
+  kategori_geolistrik?: string;
+  survei_terpilih?: ReportRecord;
+  surveis?: ReportRecord[];
+  dokumentasi_survei_url?: string;
+  dokumentasi_url?: string;
+  foto_scan?: string;
+  hasil_geolistrik?: string;
+  penjelasan_hasil_geolistrik?: string;
+  catatan_hasil_survei?: string;
+  deskripsi?: string;
+  keterangan?: string;
+  catatan_hasil?: string;
+  hasil_survei?: string;
+  rekomendasi?: string;
+  kondisi_survei?: string;
+  tanggal_survei?: string;
+  pesan_feedback?: string;
+  is_tugas_petugas?: boolean;
+  koordinat?: unknown;
+  alamat?: string;
+  uraian?: string;
+};
+
+function getCoordinates(value: unknown): number[] | null {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    value = (value as ApiRecord).coordinates;
+  }
+  if (!Array.isArray(value) || value.length < 2) return null;
+  const coordinates = value.map(Number);
+  return coordinates.every(Number.isFinite) ? coordinates : null;
+}
 interface PotensiKekeringanLegendaItem {
   kelas: number;
   label: string;
@@ -87,10 +148,13 @@ const indicatorMeta: Record<IndicatorKey, { label: string; color: string }> = {
   embung: { label: 'Sebaran Embung', color: '#7c3aed' },
 };
 
-const plainText = (value: any): string => {
+const plainText = (value: unknown): string => {
   if (value == null) return '';
   if (typeof value === 'string' || typeof value === 'number') return String(value);
-  if (typeof value === 'object') return String(value.nama_desa ?? value.nama_kecamatan ?? value.nama ?? value.label ?? '');
+  if (typeof value === 'object') {
+    const record = value as ApiRecord;
+    return String(record.nama_desa ?? record.nama_kecamatan ?? record.nama ?? record.label ?? '');
+  }
   return '';
 };
 
@@ -98,20 +162,20 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char] || char));
 
-const getReportPhotoUrls = (report: any): string[] => {
+const getReportPhotoUrls = (report: ReportRecord): string[] => {
   return [...new Set(collectReportPhotos(report).map((path) => resolveReportPhotoUrl(path)).filter(Boolean))];
 };
 
-const getReportYear = (report: any): number | null => {
+const getReportYear = (report: ReportRecord): number | null => {
   const value = report?.created_at ?? report?.tanggal_pelaporan ?? report?.waktu_penginputan ?? report?.tanggal_pengajuan ?? report?.tanggal;
   const match = String(value ?? '').match(/(?:19|20)\d{2}/);
   return match ? Number(match[0]) : null;
 };
 
-const getReportStatusValue = (report: any): string => {
+const getReportStatusValue = (report: ReportRecord): string => {
   const feedbacks = Array.isArray(report?.feedbacks) ? report.feedbacks : [];
   const latestFeedback = report?.feedback_terakhir ?? report?.latest_feedback ?? report?.feedback ?? feedbacks[0];
-  const normalize = (status: any) => String(status ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const normalize = (status: unknown) => String(status ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   const directStatus = normalize(report?.status_laporan || report?.status_pengaduan || report?.status_efektif || report?.status);
   const feedbackStatus = normalize(latestFeedback?.status_efektif || latestFeedback?.status_laporan || latestFeedback?.status_pengaduan || latestFeedback?.status);
   const feedbackType = normalize(latestFeedback?.jenis_feedback || latestFeedback?.feedback_type);
@@ -126,12 +190,12 @@ const getReportStatusValue = (report: any): string => {
   return directStatus;
 };
 
-const isRejectedReport = (report: any): boolean => {
+const isRejectedReport = (report: ReportRecord): boolean => {
   const status = getReportStatusValue(report);
   return status.includes('tolak') || status === 'rejected' || status === 'sp04';
 };
 
-function indicatorPointToLayer(key: IndicatorKey, _feature: any, latlng: L.LatLng) {
+function indicatorPointToLayer(key: IndicatorKey, _feature: GeoJSON.Feature, latlng: L.LatLng) {
   const color = indicatorMeta[key].color;
   return L.circleMarker(latlng, {
     radius: key === 'kekeringan' || key === 'droping' ? 10 : 8,
@@ -143,8 +207,8 @@ function indicatorPointToLayer(key: IndicatorKey, _feature: any, latlng: L.LatLn
   });
 }
 
-function bindIndicatorPopup(key: IndicatorKey, feature: any, layer: L.Layer) {
-  const properties = feature?.properties || {};
+function bindIndicatorPopup(key: IndicatorKey, feature: GeoJSON.Feature, layer: L.Layer) {
+  const properties = (feature.properties ?? {}) as ApiRecord;
   const title = plainText(properties.nama_embung || properties.nama_mata_air || properties.nama_lokasi || properties.nama || properties.jenis) || indicatorMeta[key].label;
   const details = [
     ['Desa', plainText(properties.desa || properties.nama_desa)],
@@ -194,7 +258,7 @@ function ResizeMap() {
   return null;
 }
 
-function InitialMapFly({ geoData }: { geoData: any }) {
+function InitialMapFly({ geoData }: { geoData: GeoJSON.FeatureCollection | null }) {
   const map = useMap();
 
   useEffect(() => {
@@ -273,8 +337,8 @@ interface PetaProps {
   targetLocation?: [number, number] | null;
   showTargetMarker?: boolean;
   loading?: boolean;
-  laporanList?: any[];
-  onMarkerClick?: (laporan: any) => void;
+  laporanList?: ReportRecord[];
+  onMarkerClick?: (laporan: ReportRecord) => void;
   onMapClick?: (latlng: {lat: number, lng: number}) => void;
   isModeLapor?: boolean;
 }
@@ -284,21 +348,34 @@ export default function PetaInteraktif({
 }: PetaProps) {
   const router = useRouter()
   const pathname = usePathname()
+  const initialLayer = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('layer')
+  const isPotensiRoute = pathname.endsWith('/potensi-kekeringan')
+  const isKnownLayer = ['batas_wilayah', 'embung', 'kekeringan', 'mataAir', 'droping', 'geolistrik', 'analisis-kekeringan'].includes(initialLayer || '')
+  const initialShowPotensi = initialLayer === 'analisis-kekeringan' || (!isKnownLayer && isPotensiRoute)
+  const initialShowIndicators: Record<IndicatorKey, boolean> = {
+    kekeringan: initialLayer === 'kekeringan',
+    droping: initialLayer === 'droping',
+    mataAir: initialLayer === 'mataAir',
+    embung: initialLayer === 'embung',
+  }
+  const initialReportFilters = initialLayer === 'kekeringan' || initialLayer === 'geolistrik' || initialLayer === 'droping'
+    ? { kekeringan: initialLayer === 'kekeringan', geolistrik: initialLayer === 'geolistrik', droping: initialLayer === 'droping' }
+    : isPotensiRoute || isKnownLayer
+      ? { kekeringan: false, geolistrik: false, droping: false }
+      : { kekeringan: true, geolistrik: false, droping: false }
   const [loginPrompt, setLoginPrompt] = useState<{ path: string; title: string } | null>(null)
   const [checkingFollowupSession, setCheckingFollowupSession] = useState(false)
-  const [geoKecamatan, setGeoKecamatan] = useState<any>(null)
-  const [geoDesa, setGeoDesa] = useState<any>(null)
-  const [indicatorLayers, setIndicatorLayers] = useState<Record<IndicatorKey, any>>({
+  const [geoKecamatan, setGeoKecamatan] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [geoDesa, setGeoDesa] = useState<GeoJSON.FeatureCollection | null>(null)
+  const [indicatorLayers, setIndicatorLayers] = useState<Record<IndicatorKey, GeoJSON.FeatureCollection | null>>({
     kekeringan: null, droping: null, mataAir: null, embung: null,
   })
-  const [showIndicators, setShowIndicators] = useState<Record<IndicatorKey, boolean>>({
-    kekeringan: false, droping: false, mataAir: false, embung: false,
-  })
+  const [showIndicators, setShowIndicators] = useState<Record<IndicatorKey, boolean>>(initialShowIndicators)
   const [indicatorUnavailable, setIndicatorUnavailable] = useState<string[]>([])
   const [indicatorsLoaded, setIndicatorsLoaded] = useState(false)
 
   const [showKabupaten, setShowKabupaten] = useState(true)
-  const [showKecamatan, setShowKecamatan] = useState(false)
+  const [showKecamatan, setShowKecamatan] = useState(initialLayer === 'batas_wilayah')
   const [showDesa, setShowDesa] = useState(false)
 
   const [mapType, setMapType] = useState<'osm' | 'satelit' | 'raster'>('osm')
@@ -307,9 +384,9 @@ export default function PetaInteraktif({
   const [expandedReportLegend, setExpandedReportLegend] = useState<string | null>(null)
   const [showRejectedReports, setShowRejectedReports] = useState(false)
   const [potensiLayer, setPotensiLayer] = useState<PotensiKekeringanLayer | null>(null)
-  const [showPotensiKekeringan, setShowPotensiKekeringan] = useState(false)
-  const [isPotensiLegendExpanded, setIsPotensiLegendExpanded] = useState(true)
-  const [isPotensiDetailExpanded, setIsPotensiDetailExpanded] = useState(false)
+  const [showPotensiKekeringan, setShowPotensiKekeringan] = useState(initialShowPotensi)
+  const [isPotensiLegendExpanded, setIsPotensiLegendExpanded] = useState(initialShowPotensi)
+  const [isPotensiDetailExpanded, setIsPotensiDetailExpanded] = useState(initialShowPotensi)
   const [potensiOpacity, setPotensiOpacity] = useState(0.72)
   
   const [selectedKec, setSelectedKec] = useState<string | null>(null)
@@ -321,12 +398,15 @@ export default function PetaInteraktif({
   const [radiusCenter, setRadiusCenter] = useState<[number, number] | null>(null)
   const [radiusLocationStatus, setRadiusLocationStatus] = useState<'idle' | 'loading' | 'ready' | 'denied' | 'unavailable'>('idle')
   const [radiusLocationAccuracy, setRadiusLocationAccuracy] = useState<number | null>(null)
-  const [nearbyLaporan, setNearbyLaporan] = useState<any[]>([])
   const [showNearbyReportList, setShowNearbyReportList] = useState(false)
   const [radiusKm, setRadiusKm] = useState(5)
   const [analysisFilters, setAnalysisFilters] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
-  const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null)
+  const [selectedLaporanState, setSelectedLaporan] = useState<ReportRecord | null>(null)
+  const selectedLaporan = selectedLaporanState
+    ? laporanList.find((report) => String(report.id ?? report.id_laporan) === String(selectedLaporanState.id ?? selectedLaporanState.id_laporan)
+      && report.jenis_laporan === selectedLaporanState.jenis_laporan) ?? selectedLaporanState
+    : null;
 
   const handleFollowup = async (path: string, title: string) => {
     if (checkingFollowupSession) return
@@ -347,46 +427,7 @@ export default function PetaInteraktif({
     }
   }
 
-  useEffect(() => {
-    if (!selectedLaporan || !Array.isArray(laporanList)) return;
-    const latest = laporanList.find((report: any) => String(report.id) === String(selectedLaporan.id)
-      && report.jenis_laporan === selectedLaporan.jenis_laporan);
-    if (latest) setSelectedLaporan(latest);
-  }, [laporanList])
-
-  const [filterJenis, setFilterJenis] = useState({ kekeringan: true, geolistrik: false, droping: false })
-
-  useEffect(() => {
-    if (pathname.endsWith('/potensi-kekeringan')) {
-      setShowPotensiKekeringan(true)
-      setIsPotensiLegendExpanded(true)
-      setIsPotensiDetailExpanded(true)
-      setFilterJenis({ kekeringan: false, geolistrik: false, droping: false })
-    }
-    if (pathname.endsWith('/mitigasi-kekeringan')) {
-      setShowPotensiKekeringan(false)
-      setFilterJenis({ kekeringan: true, geolistrik: false, droping: false })
-    }
-    const layer = new URLSearchParams(window.location.search).get('layer')
-    const catalogLayers: Record<string, IndicatorKey | 'batas_wilayah' | 'geolistrik'> = {
-      batas_wilayah: 'batas_wilayah', embung: 'embung', kekeringan: 'kekeringan', mataAir: 'mataAir', droping: 'droping', geolistrik: 'geolistrik',
-    }
-    if (layer && catalogLayers[layer]) {
-      const selected = catalogLayers[layer]
-      setShowKecamatan(selected === 'batas_wilayah')
-      setShowDesa(false)
-      setShowPotensiKekeringan(false)
-      setFilterJenis({ kekeringan: selected === 'kekeringan', geolistrik: selected === 'geolistrik', droping: selected === 'droping' })
-      if (selected !== 'batas_wilayah' && selected !== 'geolistrik') setShowIndicators({ kekeringan: selected === 'kekeringan', droping: selected === 'droping', mataAir: selected === 'mataAir', embung: selected === 'embung' })
-    }
-    if (layer === 'kekeringan' || layer === 'geolistrik' || layer === 'droping') {
-      setFilterJenis({ kekeringan: layer === 'kekeringan', geolistrik: layer === 'geolistrik', droping: layer === 'droping' })
-    } else if (layer === 'analisis-kekeringan') {
-      setShowPotensiKekeringan(true)
-      setIsPotensiLegendExpanded(true)
-      setIsPotensiDetailExpanded(true)
-    }
-  }, [pathname])
+  const [filterJenis, setFilterJenis] = useState(initialReportFilters)
 
   const hideLayerPanel = isModeLapor;
   const RADIUS_METERS = radiusKm * 1000
@@ -454,10 +495,10 @@ export default function PetaInteraktif({
   }, [hideLayerPanel, showPotensiKekeringan, potensiLayer]);
 
   const geoKabupatenOutline = useMemo(() => {
-    const mergeData = (data: any) => {
+    const mergeData = (data: GeoJSON.FeatureCollection | null) => {
       if (!data?.features?.length) return null;
       try {
-        const validFeatures = data.features.filter((feature: any) => feature.geometry?.type);
+        const validFeatures = data.features.filter((feature) => feature.geometry?.type === 'Polygon' || feature.geometry?.type === 'MultiPolygon') as GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>[];
         if (!validFeatures.length) return null;
         const merged = turf.union(turf.featureCollection(validFeatures));
         return merged ? { type: 'FeatureCollection' as const, features: [merged] } : null;
@@ -504,7 +545,7 @@ export default function PetaInteraktif({
   const centerLng = targetLocation ? targetLocation[1] : 113.7008
 
   // ✅ FUNGSI BARU: Deteksi cerdas untuk semua kemungkinan nama properti dari API
-  const getJenisLaporan = (laporan: any): 'kekeringan' | 'geolistrik' | 'droping' => {
+  const getJenisLaporan = (laporan: ReportRecord): 'kekeringan' | 'geolistrik' | 'droping' => {
     const raw = [laporan.jenis_laporan, laporan.titik_laporan, laporan.jenis, laporan.tipe, laporan.kategori, laporan.jenis_pengajuan]
       .filter((value) => typeof value === 'string' && value.trim())
       .join(' ').toLowerCase().trim();
@@ -515,7 +556,7 @@ export default function PetaInteraktif({
     // Data lama dari layer laporan kekeringan kadang belum memiliki properti jenis.
     return 'kekeringan';
   }
-  const getJenisLaporanLabel = (laporan: any) => {
+  const getJenisLaporanLabel = (laporan: ReportRecord) => {
     const labels = {
       kekeringan: 'Kekeringan',
       geolistrik: 'Geolistrik',
@@ -530,18 +571,25 @@ export default function PetaInteraktif({
     safeLaporanList.map(getReportYear).filter((year): year is number => year !== null),
   )).sort((a, b) => a - b), [safeLaporanList]);
   const latestYear = availableYears[availableYears.length - 1];
-  const activeYear = selectedYear ?? latestYear ?? 'all';
-  useEffect(() => {
-    if (availableYears.length && (selectedYear === null || (typeof selectedYear === 'number' && !availableYears.includes(selectedYear)))) {
-      setSelectedYear(latestYear);
-    }
-  }, [availableYears, latestYear, selectedYear]);
+  const activeYear = selectedYear !== null && (selectedYear === 'all' || availableYears.includes(selectedYear))
+    ? selectedYear
+    : latestYear ?? 'all';
   const yearFilteredLaporan = useMemo(() => activeYear === 'all'
     ? safeLaporanList
     : safeLaporanList.filter((report) => {
       const year = getReportYear(report);
       return year === activeYear || year === null;
     }), [safeLaporanList, activeYear]);
+
+  const nearbyLaporan = useMemo(() => {
+    if (!isRadiusActive || !radiusCenter) return [];
+    return yearFilteredLaporan.filter((report) => {
+      if (!analysisFilters[getJenisLaporan(report)]) return false;
+      const coordinates = getCoordinates(report.koordinat);
+      return coordinates !== null
+        && getDistance(radiusCenter[0], radiusCenter[1], coordinates[1], coordinates[0]) <= RADIUS_METERS;
+    });
+  }, [analysisFilters, radiusCenter, isRadiusActive, yearFilteredLaporan, RADIUS_METERS]);
 
   // ✅ FILTER MENGGUNAKAN FUNGSI BARU
   const filteredLaporan = useMemo(() => {
@@ -552,12 +600,11 @@ export default function PetaInteraktif({
   }, [yearFilteredLaporan, filterJenis, showRejectedReports])
 
   const laporanMarkerGroups = useMemo(() => {
-    const groups = new Map<string, any[]>();
+    const groups = new Map<string, ReportRecord[]>();
     filteredLaporan.forEach((report) => {
-      let coords = report.koordinat;
-      if (coords && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates;
-      if (!Array.isArray(coords) || coords.length < 2 || !Number.isFinite(Number(coords[0])) || !Number.isFinite(Number(coords[1]))) return;
-      const key = `${Number(coords[1]).toFixed(5)},${Number(coords[0]).toFixed(5)}`;
+      const coords = getCoordinates(report.koordinat);
+      if (!coords) return;
+      const key = `${coords[1].toFixed(5)},${coords[0].toFixed(5)}`;
       groups.set(key, [...(groups.get(key) || []), report]);
     });
     return Array.from(groups, ([key, reports]) => ({ key, reports }));
@@ -582,10 +629,9 @@ export default function PetaInteraktif({
     const counts = { kekeringan: 0, droping: 0, geolistrik: 0 };
     if (!radiusCenter) return counts;
     yearFilteredLaporan.forEach((report) => {
-      let coordinates = report.koordinat;
-      if (coordinates && !Array.isArray(coordinates) && coordinates.coordinates) coordinates = coordinates.coordinates;
-      if (!Array.isArray(coordinates) || coordinates.length < 2) return;
-      const distance = getDistance(radiusCenter[0], radiusCenter[1], Number(coordinates[1]), Number(coordinates[0]));
+      const coordinates = getCoordinates(report.koordinat);
+      if (!coordinates) return;
+      const distance = getDistance(radiusCenter[0], radiusCenter[1], coordinates[1], coordinates[0]);
       if (distance <= RADIUS_METERS && analysisFilters[getJenisLaporan(report)]) counts[getJenisLaporan(report)] += 1;
     });
     return counts;
@@ -597,7 +643,7 @@ export default function PetaInteraktif({
     (Object.keys(indicatorMeta) as IndicatorKey[]).forEach((key) => {
       const features = indicatorLayers[key]?.features;
       if (!Array.isArray(features)) return;
-      features.forEach((feature: any) => {
+      features.forEach((feature) => {
         const coordinates = feature?.geometry?.type === 'Point' ? feature.geometry.coordinates : null;
         if (!Array.isArray(coordinates) || coordinates.length < 2) return;
         const distanceKm = getDistance(radiusCenter[0], radiusCenter[1], Number(coordinates[1]), Number(coordinates[0])) / 1000;
@@ -611,11 +657,10 @@ export default function PetaInteraktif({
 
   const handleToggleRadius = () => {
     if (isRadiusActive) {
-      setIsRadiusActive(false); setRadiusCenter(null); setNearbyLaporan([]); setRadiusLocationStatus('idle'); setRadiusLocationAccuracy(null); setShowNearbyReportList(false)
+      setIsRadiusActive(false); setRadiusCenter(null); setRadiusLocationStatus('idle'); setRadiusLocationAccuracy(null); setShowNearbyReportList(false)
     } else {
       setIsRadiusActive(true)
       setRadiusCenter(null)
-      setNearbyLaporan([]);
       setShowNearbyReportList(false)
       locateRadiusCenter()
     }
@@ -647,26 +692,11 @@ export default function PetaInteraktif({
     setRadiusLocationStatus('ready')
     const found = yearFilteredLaporan.filter((laporan) => {
       if (!analysisFilters[getJenisLaporan(laporan)]) return false;
-      let coords = laporan.koordinat
-      if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates
-      if (!Array.isArray(coords) || coords.length < 2) return false
+      const coords = getCoordinates(laporan.koordinat)
+      if (!coords) return false
       return getDistance(latlng.lat, latlng.lng, coords[1], coords[0]) <= RADIUS_METERS
     })
-    setNearbyLaporan(found)
   }
-
-  useEffect(() => {
-    if (isRadiusActive && radiusCenter) {
-      const found = yearFilteredLaporan.filter((laporan) => {
-        if (!analysisFilters[getJenisLaporan(laporan)]) return false;
-        let coords = laporan.koordinat
-        if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates
-        if (!Array.isArray(coords) || coords.length < 2) return false
-        return getDistance(radiusCenter[0], radiusCenter[1], coords[1], coords[0]) <= RADIUS_METERS
-      })
-      setNearbyLaporan(found)
-    }
-  }, [analysisFilters, radiusKm, radiusCenter, isRadiusActive, yearFilteredLaporan])
 
   const toggleFilter = (titik: 'kekeringan' | 'geolistrik' | 'droping') => {
     setFilterJenis(prev => ({ ...prev, [titik]: !prev[titik] }))
@@ -695,7 +725,7 @@ export default function PetaInteraktif({
     };
   };
 
-  const getReportStatus = (report: any) => {
+  const getReportStatus = (report: ReportRecord) => {
     return getReportStatusValue(report);
   };
 
@@ -727,12 +757,12 @@ export default function PetaInteraktif({
     ]
     : [];
 
-  const getSumberPelapor = (laporan: any): string => {
-    return laporan?.sumber_pelapor || laporan?.jenis_pelapor || laporan?.sumber_laporan || 'Masyarakat';
+  const getSumberPelapor = (laporan: ReportRecord): string => {
+    return String(laporan.sumber_pelapor || laporan.jenis_pelapor || laporan.sumber_laporan || 'Masyarakat');
   };
 
-  const pilihWilayah = (feature: any, tipe: 'Kecamatan' | 'Desa') => {
-    const properties = feature?.properties || {};
+  const pilihWilayah = (feature: GeoJSON.Feature, tipe: 'Kecamatan' | 'Desa') => {
+    const properties = (feature.properties ?? {}) as ApiRecord;
     const nama = plainText(tipe === 'Desa'
       ? properties.nama_desa || properties.desa
       : properties.nama_kecamatan || properties.kecamatan) || `Wilayah ${tipe.toLowerCase()}`;
@@ -777,7 +807,7 @@ export default function PetaInteraktif({
     }) + ' WIB';
   };
 
-  const handleMarkerClickInternal = (laporan: any) => {
+  const handleMarkerClickInternal = (laporan: ReportRecord) => {
     if (onMarkerClick) {
       setSelectedLaporan(null);
       onMarkerClick(laporan);
@@ -921,15 +951,18 @@ export default function PetaInteraktif({
 
         {!hideLayerPanel && (
           <Pane name="indikator-pane" style={{ zIndex: 460 }}>
-            {(Object.keys(indicatorMeta) as IndicatorKey[]).map((key) => showIndicators[key] && indicatorLayers[key]?.features?.length > 0 ? (
-              <GeoJSON
-                key={`indikator-${key}`}
-                data={indicatorLayers[key]}
-                style={{ color: indicatorMeta[key].color, weight: 2, fillColor: indicatorMeta[key].color, fillOpacity: 0.12 }}
-                pointToLayer={(feature, latlng) => indicatorPointToLayer(key, feature, latlng)}
-                onEachFeature={(feature, layer) => bindIndicatorPopup(key, feature, layer)}
-              />
-            ) : null)}
+            {(Object.keys(indicatorMeta) as IndicatorKey[]).map((key) => {
+              const layer = indicatorLayers[key];
+              return showIndicators[key] && layer?.features?.length ? (
+                <GeoJSON
+                  key={`indikator-${key}`}
+                  data={layer}
+                  style={{ color: indicatorMeta[key].color, weight: 2, fillColor: indicatorMeta[key].color, fillOpacity: 0.12 }}
+                  pointToLayer={(feature, latlng) => indicatorPointToLayer(key, feature, latlng)}
+                  onEachFeature={(feature, featureLayer) => bindIndicatorPopup(key, feature, featureLayer)}
+                />
+              ) : null;
+            })}
           </Pane>
         )}
 
@@ -944,15 +977,16 @@ export default function PetaInteraktif({
         <Pane name="laporan-pane" style={{ zIndex: 500 }}>
           {laporanMarkerGroups.map(({ key, reports }) => {
             if (role === 'admin' && reports.length > 1) {
-              let coords = reports[0].koordinat;
-              if (coords && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates;
+              const coords = getCoordinates(reports[0]?.koordinat);
+              if (!coords) return null;
               const firstReport = reports.find(isRejectedReport) ?? reports[0];
+              if (!firstReport) return null;
               const icon = firstReport.is_tugas_petugas ? surveyIcon : createCustomIcon(getJenisLaporan(firstReport), getReportStatus(firstReport));
               return <Marker key={key} position={[Number(coords[1]), Number(coords[0])]} icon={icon}>
                 <Popup>
                   <div style={{ minWidth: 190, maxWidth: 280, display: 'grid', gap: 6 }}>
                     <strong>Daftar laporan pada titik ini</strong>
-                    {reports.map((report: any, index: number) => <button key={`${report.jenis_laporan}-${report.id}-${index}`} type="button" onClick={() => handleMarkerClickInternal(report)} style={{ padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: 7, background: '#fff', color: '#334155', textAlign: 'left', cursor: 'pointer', fontSize: 11 }}>
+                    {reports.map((report, index) => <button key={`${report.jenis_laporan}-${report.id}-${index}`} type="button" onClick={() => handleMarkerClickInternal(report)} style={{ padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: 7, background: '#fff', color: '#334155', textAlign: 'left', cursor: 'pointer', fontSize: 11 }}>
                       {report.alamat_lokasi?.split(',')[0] || report.nama_desa || `Laporan #${report.id}`}
                     </button>)}
                   </div>
@@ -960,9 +994,8 @@ export default function PetaInteraktif({
               </Marker>;
             }
             const laporan = reports.find(isRejectedReport) ?? reports[0];
-            let coords = laporan.koordinat;
-            if (coords && typeof coords === 'object' && !Array.isArray(coords) && coords.coordinates) coords = coords.coordinates;
-            if (!Array.isArray(coords) || coords.length < 2) return null;
+            const coords = getCoordinates(laporan.koordinat);
+            if (!coords) return null;
 
             const lat = coords[1]; 
             const lng = coords[0]; 
@@ -1145,7 +1178,7 @@ export default function PetaInteraktif({
                   )}
                   <div>
                     <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '2px' }}>Desa</div>
-                    <div style={{ fontWeight: 500, color: '#1e293b' }}>{selectedLaporan.nama_desa || (typeof selectedLaporan.desa === 'object' ? selectedLaporan.desa?.nama_desa || selectedLaporan.desa?.nama : selectedLaporan.desa) || '-'}</div>
+                    <div style={{ fontWeight: 500, color: '#1e293b' }}>{plainText(selectedLaporan.nama_desa || selectedLaporan.desa) || '-'}</div>
                   </div>
                 </div>
 
@@ -1272,8 +1305,8 @@ export default function PetaInteraktif({
               {nearbyLaporan.length > 0 && showNearbyReportList && (
                 <div style={{ maxHeight: 200, overflowY: 'auto', overscrollBehavior: 'contain', border: '1px solid #e2e8f0', borderRadius: 7 }}>
                   {nearbyLaporan.map((l, i) => {
-                    let c = l.koordinat
-                    if (c && typeof c === 'object' && !Array.isArray(c) && c.coordinates) c = c.coordinates
+                    const c = getCoordinates(l.koordinat)
+                    if (!c) return null
                     const lat = c[1], lng = c[0]
                     const dist = getDistance(radiusCenter[0], radiusCenter[1], lat, lng)
                     const reportKey = l.id ?? l.id_laporan ?? l.laporan_id ?? 'laporan'
@@ -1286,7 +1319,7 @@ export default function PetaInteraktif({
                   })}
                 </div>
               )}
-              <button onClick={() => { setRadiusCenter(null); setNearbyLaporan([]); }} style={{ marginTop: 8, width: '100%', padding: '6px', background: '#f3f4f6', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, color: '#666' }}>
+              <button onClick={() => { setRadiusCenter(null); }} style={{ marginTop: 8, width: '100%', padding: '6px', background: '#f3f4f6', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, color: '#666' }}>
                 Reset Titik Pusat
               </button>
             </>

@@ -10,6 +10,8 @@ import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { showPopupNotification } from "@/lib/popup-notifications";
 import { parseReportCoordinates } from "@/lib/geo-coordinates";
 import { getReportStatusLabel } from "@/lib/report-status-label";
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
   ssr: false,
@@ -224,8 +226,9 @@ export default function AdminLaporanPage() {
       const users = Array.isArray(staffData?.data) ? staffData.data : [];
       setPetugasList(users.filter((user: Petugas) => (user.id_role === "ptg" || user.role === "petugas") && user.is_active !== false));
       setErrorMsg(staffResponse.ok ? null : staffData?.message || "Titik laporan dimuat, tetapi daftar petugas gagal diambil.");
-    } catch (error: any) {
-      setErrorMsg(error.message || "Gagal memuat data admin.");
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
+      setErrorMsg(apiError.message || "Gagal memuat data admin.");
     } finally {
       setLoading(false);
     }
@@ -399,8 +402,9 @@ export default function AdminLaporanPage() {
       setPesanFeedback("");
       setFileSurat(null);
       await fetchData();
-    } catch (error: any) {
-      const message = error.message || "Terjadi kesalahan saat memvalidasi laporan."; setErrorMsg(message); showPopupNotification('error', message);
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
+      const message = apiError.message || "Terjadi kesalahan saat memvalidasi laporan."; setErrorMsg(message); showPopupNotification('error', message);
     } finally {
       setIsSubmitting(false);
     }

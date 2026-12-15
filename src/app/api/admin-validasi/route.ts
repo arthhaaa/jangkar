@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 import { cookies } from 'next/headers';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function POST(req: Request) {
   try {
@@ -76,12 +78,13 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json(response.data);
-  } catch (error: any) {
-    console.error("Error Validasi:", error.response?.data || error.message);
-    const validationErrors = error.response?.data?.errors;
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error("Error Validasi:", apiError.response?.data || apiError.message);
+    const validationErrors = apiError.response?.data?.errors;
     return NextResponse.json(
-      { message: error.response?.data?.message || 'Gagal validasi', errors: validationErrors },
-      { status: error.response?.status || 500 }
+      { message: apiError.response?.data?.message || 'Gagal validasi', errors: validationErrors },
+      { status: apiError.response?.status || 500 }
     );
   }
 }

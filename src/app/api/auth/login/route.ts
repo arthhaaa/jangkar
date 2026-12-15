@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import apiClient from '@/services/api-client'
 import { ENDPOINTS, AUTH_COOKIE_NAME } from '@/services/endpoint'
 import { ROLE_FROM_LARAVEL, type UserProfile } from '@/types/user'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function POST(req: Request) {
   try {
@@ -64,15 +66,16 @@ export async function POST(req: Request) {
     })
 
     return response
-  } catch (error: any) {
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
     console.error('=== LOGIN ERROR ===')
-    console.error(error.message)
-    console.error(error.response?.data)
+    console.error(apiError.message)
+    console.error(apiError.response?.data)
 
-    const status = error.response?.status ?? 500
+    const status = apiError.response?.status ?? 500
     const message =
-      error.response?.data?.message ??
-      error.response?.data?.errors?.email?.[0] ??
+      apiError.response?.data?.message ??
+      apiError.response?.data?.errors?.email?.[0] ??
       'Login gagal. Coba lagi.'
 
     return NextResponse.json(

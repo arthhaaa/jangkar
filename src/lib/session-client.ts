@@ -19,7 +19,7 @@ export interface JwtPayload {
   nama?: string
   email?: string
   exp?: number
-  [key: string]: any
+  [key: string]: unknown
 }
 
 export function decodeToken(token: string): JwtPayload | null {

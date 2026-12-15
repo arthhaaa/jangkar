@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 import { cookies } from 'next/headers';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function POST(req: Request) {
   try {
@@ -19,10 +21,11 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json(laravelRes.data);
-  } catch (error: any) {
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
     return NextResponse.json(
-      { message: error.response?.data?.message || 'Gagal mengirim laporan' },
-      { status: error.response?.status || 500 }
+      { message: apiError.response?.data?.message || 'Gagal mengirim laporan' },
+      { status: apiError.response?.status || 500 }
     );
   }
 }

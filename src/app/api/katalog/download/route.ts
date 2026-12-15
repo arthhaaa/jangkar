@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server'
 import apiClient from '@/services/api-client'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+import { isApiRecord } from '@/lib/report-rows';
+
+type GeoFeature = Record<string, unknown> & { type: 'Feature'; properties?: Record<string, unknown> | null };
+type GeoFeatureCollection = Record<string, unknown> & { type: 'FeatureCollection'; features: GeoFeature[] };
 
 const endpointBySlug: Record<string, string> = {
   embung: '/peta/sebaran-embung',
@@ -9,12 +14,17 @@ const endpointBySlug: Record<string, string> = {
   'survei-geolistrik': '/peta/sebaran-mata-air',
 }
 
-function featureCollection(value: any): any | null {
-  let current = value
-  for (let depth = 0; depth < 5 && current; depth += 1) {
-    if (current.type === 'FeatureCollection' && Array.isArray(current.features)) return current
-    if (Array.isArray(current) && current.every((item) => item?.type === 'Feature')) return { type: 'FeatureCollection', features: current }
-    current = current.data
+function featureCollection(value: unknown): GeoFeatureCollection | null {
+  let current: unknown = value
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (isApiRecord(current) && current.type === 'FeatureCollection' && Array.isArray(current.features)) {
+      const features = current.features.filter((item): item is GeoFeature => isApiRecord(item) && item.type === 'Feature')
+      return { ...current, type: 'FeatureCollection', features }
+    }
+    if (Array.isArray(current) && current.every((item) => isApiRecord(item) && item.type === 'Feature')) {
+      return { type: 'FeatureCollection', features: current as GeoFeature[] }
+    }
+    current = isApiRecord(current) ? current.data : null
   }
   return null
 }
@@ -45,7 +55,7 @@ export async function GET(request: Request) {
       })
     }
 
-    let collection: any
+    let collection: GeoFeatureCollection | (Record<string, unknown> & { features: GeoFeature[] })
     if (slug === 'batas-wilayah') {
       const [kecamatan, desa] = await Promise.all([
         fetchLayer('/peta/poligon-kecamatan'),
@@ -55,8 +65,8 @@ export async function GET(request: Request) {
         type: 'FeatureCollection',
         name: 'batas-wilayah-jember',
         features: [
-          ...kecamatan.features.map((feature: any) => ({ ...feature, properties: { ...feature.properties, tingkat_administrasi: 'kecamatan' } })),
-          ...desa.features.map((feature: any) => ({ ...feature, properties: { ...feature.properties, tingkat_administrasi: 'desa' } })),
+          ...kecamatan.features.map((feature) => ({ ...feature, properties: { ...(feature.properties ?? {}), tingkat_administrasi: 'kecamatan' } })),
+          ...desa.features.map((feature) => ({ ...feature, properties: { ...(feature.properties ?? {}), tingkat_administrasi: 'desa' } })),
         ],
       }
     } else {
@@ -73,7 +83,8 @@ export async function GET(request: Request) {
         'Cache-Control': 'no-store',
       },
     })
-  } catch (error: any) {
-    return NextResponse.json({ message: error.response?.data?.message || error.message || 'Data gagal diunduh.' }, { status: error.response?.status || 502 })
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    return NextResponse.json({ message: apiError.response?.data?.message || apiError.message || 'Data gagal diunduh.' }, { status: apiError.response?.status || 502 })
   }
 }

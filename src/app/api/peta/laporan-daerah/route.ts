@@ -2,8 +2,10 @@ import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
 import { cookies } from 'next/headers';
 import { parseReportCoordinates } from '@/lib/geo-coordinates';
-import { extractReportRows } from '@/lib/report-rows';
+import { extractReportRows, isApiRecord, type ApiRecord } from '@/lib/report-rows';
 import { collectReportPhotos } from '@/lib/report-photos';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function GET() {
   try {
@@ -17,12 +19,14 @@ export async function GET() {
     ]);
     const layers = response.data?.data?.layers || {};
     const token = (await cookies()).get('auth_token')?.value;
-    const parseFeatures = (collection: any, jenis: string) => {
-      if (!Array.isArray(collection?.features)) return [];
-      return collection.features.flatMap((feature: any) => {
-        const coordinates = feature?.geometry?.coordinates;
+    const parseFeatures = (value: unknown, jenis: string): ApiRecord[] => {
+      if (!isApiRecord(value) || !Array.isArray(value.features)) return [];
+      return value.features.flatMap((item): ApiRecord[] => {
+        if (!isApiRecord(item)) return [];
+        const geometry = isApiRecord(item.geometry) ? item.geometry : {};
+        const coordinates = geometry.coordinates;
         if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
-        const properties = feature.properties || {};
+        const properties = isApiRecord(item.properties) ? item.properties : {};
         const sumberPelapor = properties.sumber_pelapor || properties.jenis_pelapor
           || properties.sumber_laporan;
 
@@ -50,9 +54,10 @@ export async function GET() {
       try {
         const result = await apiClient.get(endpoint, authHeaders ? { headers: authHeaders } : undefined);
         return extractReportRows(result);
-      } catch (error: any) {
-        if (error.response?.status !== 401 && error.response?.status !== 403) {
-          console.error(`Gagal mengambil detail ${endpoint}:`, error.response?.data || error.message);
+      } catch (error) {
+    const apiError = toApiErrorInfo(error);
+        if (apiError.response?.status !== 401 && apiError.response?.status !== 403) {
+          console.error(`Gagal mengambil detail ${endpoint}:`, apiError.response?.data || apiError.message);
         }
         return [];
       }
@@ -62,8 +67,8 @@ export async function GET() {
       fetchReports('/laporan-droping-air'),
       fetchReports('/laporan-geolistrik'),
     ]);
-    const byId = (rows: any[]) => new Map(rows.map((report) => [String(report.id ?? report.id_laporan ?? report.laporan_id), report]));
-    const mergeDetails = (features: any[], reports: any[]) => {
+    const byId = (rows: ApiRecord[]) => new Map(rows.map((report) => [String(report.id ?? report.id_laporan ?? report.laporan_id), report]));
+    const mergeDetails = (features: ApiRecord[], reports: ApiRecord[]) => {
       const details = byId(reports);
       return features.map((feature) => ({
         ...feature,
@@ -76,9 +81,9 @@ export async function GET() {
     const droppingFeatures = laporan.filter((item) => item.jenis_laporan === 'droping');
     const kekeringanGabungan = mergeDetails(kekeringanFeatures, kekeringanRows);
     const droppingGabungan = mergeDetails(droppingFeatures, droppingRows);
-    const addRowsMissingFromMap = (features: any[], rows: any[], jenis: string) => {
+    const addRowsMissingFromMap = (features: ApiRecord[], rows: ApiRecord[], jenis: string) => {
       const knownIds = new Set(features.map((item) => String(item.id ?? item.id_laporan ?? item.laporan_id ?? '')));
-      return rows.flatMap((report: any) => {
+      return rows.flatMap((report) => {
         const id = String(report.id ?? report.id_laporan ?? report.laporan_id ?? '');
         if (id && knownIds.has(id)) return [];
         const coordinates = parseReportCoordinates(report);
@@ -91,13 +96,13 @@ export async function GET() {
       ...droppingGabungan,
       ...addRowsMissingFromMap(droppingGabungan, droppingRows, 'droping'),
       ...titikGeolistrik,
-      ...geolistrikRows.flatMap((report: any) => {
+      ...geolistrikRows.flatMap((report) => {
         const coordinates = parseReportCoordinates(report);
         return coordinates ? [{ ...report, jenis_laporan: 'geolistrik', koordinat: coordinates }] : [];
       }),
     );
 
-    const laporanDenganFoto = laporan.map((report: any) => {
+    const laporanDenganFoto = laporan.map((report) => {
       const fotos = collectReportPhotos(report);
       const normalizedReport = { ...report };
       delete normalizedReport.fotos;
@@ -105,11 +110,12 @@ export async function GET() {
     });
 
     return NextResponse.json({ laporan: laporanDenganFoto });
-  } catch (error: any) {
-    console.error('Gagal mengambil titik peta:', error.response?.data || error.message);
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error('Gagal mengambil titik peta:', apiError.response?.data || apiError.message);
     return NextResponse.json(
-      { message: error.response?.data?.message || 'Gagal mengambil data laporan peta' },
-      { status: error.response?.status || 500 },
+      { message: apiError.response?.data?.message || 'Gagal mengambil data laporan peta' },
+      { status: apiError.response?.status || 500 },
     );
   }
 }

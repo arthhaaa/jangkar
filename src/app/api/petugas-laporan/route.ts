@@ -4,6 +4,8 @@ import { cookies } from 'next/headers';
 import { parsePointCoordinates, parseReportCoordinates } from '@/lib/geo-coordinates';
 import { getAssignedPetugasIds } from '@/lib/petugas-assignments';
 import { extractReportRows } from '@/lib/report-rows';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 // ==========================================
 // 1. METHOD GET (Ambil Data Peta & Cek Survei)
@@ -36,8 +38,9 @@ export async function GET(req: Request) {
           ...rows(lapangan).map((survey: any) => ({ ...survey, jenis_laporan: survey.jenis_laporan || 'kekeringan' })),
           ...rows(geolistrik).map((survey: any) => ({ ...survey, jenis_laporan: 'geolistrik' })),
         ] });
-      } catch (err: any) {
-        console.error("Gagal ambil survei:", err.response?.data || err.message);
+      } catch (err) {
+    const apiError = toApiErrorInfo(err);
+        console.error("Gagal ambil survei:", apiError.response?.data || apiError.message);
         return NextResponse.json({ data: [] }); // Kembalikan array kosong jika error
       }
     }
@@ -202,11 +205,12 @@ export async function GET(req: Request) {
       geolistrik,
     });
 
-  } catch (error: any) {
-    console.error("=== ERROR FATAL ===", error.response?.data || error.message);
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error("=== ERROR FATAL ===", apiError.response?.data || apiError.message);
     return NextResponse.json(
-      { message: error.response?.data?.message || error.message || 'Gagal mengambil data' },
-      { status: error.response?.status || 500 },
+      { message: apiError.response?.data?.message || apiError.message || 'Gagal mengambil data' },
+      { status: apiError.response?.status || 500 },
     );
   }
 }
@@ -249,8 +253,9 @@ export async function POST(req: Request) {
           const rows = extractReportRows(reportList.data);
           const matchingReport = rows.find((report: any) => String(report.nomor_tiket ?? report.no_tiket ?? report.nomor_referensi ?? '') === ticket) ?? rows[0];
           reportId = String(matchingReport?.id ?? matchingReport?.id_laporan_geolistrik ?? matchingReport?.laporan_id_geolistrik ?? matchingReport?.id_laporan ?? matchingReport?.laporan_id ?? '');
-        } catch (error: any) {
-          console.error('Gagal mencari laporan geolistrik berdasarkan nomor tiket:', error.response?.data || error.message);
+        } catch (error) {
+    const apiError = toApiErrorInfo(error);
+          console.error('Gagal mencari laporan geolistrik berdasarkan nomor tiket:', apiError.response?.data || apiError.message);
         }
       }
       reportId = reportId || String(laporanId || '');
@@ -273,11 +278,12 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json(laravelRes.data);
-  } catch (error: any) {
-    console.error("Error POST Survei:", error.response?.data || error.message);
-    const status = error.response?.status || 500;
-    const backendMessage = String(error.response?.data?.message || '');
-    const validationText = JSON.stringify(error.response?.data || {}).toLowerCase();
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error("Error POST Survei:", apiError.response?.data || apiError.message);
+    const status = apiError.response?.status || 500;
+    const backendMessage = String(apiError.response?.data?.message || '');
+    const validationText = JSON.stringify(apiError.response?.data || {}).toLowerCase();
     const duplicateSurvey = status === 422
       && /sudah|pernah|duplicate|exists|terisi|unik|already|unique|has already been taken/i.test(validationText);
     return NextResponse.json(
@@ -286,7 +292,7 @@ export async function POST(req: Request) {
           ? 'Survei untuk laporan ini sudah dikirim oleh anggota tim. Silakan buka hasil survei, tidak perlu mengirim ulang.'
           : backendMessage || (status === 422 ? 'Data survei tidak dapat diterima. Periksa kembali isian atau pastikan anggota tim belum mengirim survei untuk laporan ini.' : 'Gagal menyimpan survei'),
         duplicate: duplicateSurvey,
-        errors: error.response?.data?.errors,
+        errors: apiError.response?.data?.errors,
       },
       { status }
     );

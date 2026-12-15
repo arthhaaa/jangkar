@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
+import { isApiRecord } from '@/lib/report-rows';
+import { toApiErrorInfo } from '@/lib/api-error-info';
 
 const endpoints = {
   kekeringan: '/peta/sebaran-kekeringan',
@@ -8,10 +10,14 @@ const endpoints = {
   embung: '/peta/sebaran-embung',
 } as const;
 
-function toFeatureCollection(value: any) {
-  let current = value;
-  for (let depth = 0; depth < 4 && current; depth += 1) {
-    if (current.type === 'FeatureCollection' && Array.isArray(current.features)) return current;
+type FeatureCollectionPayload = { type: 'FeatureCollection'; features: unknown[] };
+
+function toFeatureCollection(value: unknown): FeatureCollectionPayload {
+  let current: unknown = value;
+  for (let depth = 0; depth < 4 && isApiRecord(current); depth += 1) {
+    if (current.type === 'FeatureCollection' && Array.isArray(current.features)) {
+      return { type: 'FeatureCollection', features: current.features };
+    }
     current = current.data;
   }
   if (Array.isArray(value)) return { type: 'FeatureCollection', features: value };
@@ -21,7 +27,7 @@ function toFeatureCollection(value: any) {
 export async function GET() {
   const entries = Object.entries(endpoints) as [keyof typeof endpoints, string][];
   const results = await Promise.allSettled(entries.map(([, endpoint]) => apiClient.get(endpoint)));
-  const layers: Record<string, any> = {};
+  const layers: Record<string, FeatureCollectionPayload> = {};
   const errors: string[] = [];
 
   results.forEach((result, index) => {
@@ -31,7 +37,8 @@ export async function GET() {
     } else {
       layers[name] = { type: 'FeatureCollection', features: [] };
       errors.push(name);
-      console.error(`Gagal mengambil indikator peta ${name}:`, result.reason?.response?.data || result.reason?.message);
+      const apiError = toApiErrorInfo(result.reason);
+      console.error(`Gagal mengambil indikator peta ${name}:`, apiError.response?.data || apiError.message);
     }
   });
 

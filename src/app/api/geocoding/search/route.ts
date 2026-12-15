@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isApiRecord } from '@/lib/report-rows';
 
 const JEMBER_BBOX = '113.15,-8.7,114.1,-7.5';
 
@@ -28,10 +29,13 @@ export async function GET(request: Request) {
     });
     if (!response.ok) throw new Error(`Geocoding service returned ${response.status}`);
 
-    const data = await response.json();
-    const results = (Array.isArray(data?.features) ? data.features : []).flatMap((feature: any) => {
-      const coordinates = feature?.geometry?.coordinates;
-      const properties = feature?.properties || {};
+    const data: unknown = await response.json();
+    const features = isApiRecord(data) && Array.isArray(data.features) ? data.features : [];
+    const results = features.flatMap((value) => {
+      if (!isApiRecord(value)) return [];
+      const geometry = isApiRecord(value.geometry) ? value.geometry : {};
+      const coordinates = geometry.coordinates;
+      const properties = isApiRecord(value.properties) ? value.properties : {};
       if (!Array.isArray(coordinates) || coordinates.length < 2) return [];
       if (String(properties.countrycode || '').toLowerCase() !== 'id') return [];
       const administrativeArea = [properties.city, properties.county, properties.state]

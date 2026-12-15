@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import { isApiRecord, type ApiRecord } from '@/lib/report-rows';
 
 const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), {
   ssr: false,
@@ -9,7 +10,7 @@ const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), {
 })
 
 export default function SuperadminPetaPage() {
-  const [laporanList, setLaporanList] = useState<any[]>([]);
+  const [laporanList, setLaporanList] = useState<ApiRecord[]>([]);
   useEffect(() => {
     let active = true;
     const fetchReports = async () => {
@@ -17,7 +18,7 @@ export default function SuperadminPetaPage() {
         const response = await fetch('/api/peta/laporan-daerah', { cache: 'no-store' });
         if (!response.ok) throw new Error(`Gagal mengambil laporan peta (${response.status})`);
         const data = await response.json();
-        if (active) setLaporanList(Array.isArray(data?.laporan) ? data.laporan : []);
+        if (active) setLaporanList(Array.isArray(data?.laporan) ? data.laporan.filter(isApiRecord) : []);
       } catch (error) {
         console.error('Gagal memuat laporan peta superadmin:', error);
       }

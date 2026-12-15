@@ -1,7 +1,15 @@
 const PHOTO_PATH_KEYS = ["url_foto", "foto_url", "file_url", "url", "file_path", "path_file", "nama_file", "path", "src"] as const;
 const PHOTO_LIST_KEYS = ["fotos", "photos", "foto", "foto[]", "foto_laporan", "foto_scan", "foto_dokumentasi", "foto_dokumentasi_survei", "dokumentasi", "dokumentasi_url", "url_dokumentasi", "dokumentasi_survei", "dokumentasi_survei_url", "url_dokumentasi_survei", "foto_hasil", "gambar", "images", "files", "lampiran", "lampiran_foto", "attachments", "data"] as const;
 
-export function collectReportPhotoPaths(value: any): string[] {
+type PhotoRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): PhotoRecord | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as PhotoRecord
+    : null;
+}
+
+export function collectReportPhotoPaths(value: unknown): string[] {
   if (typeof value === "string") {
     const text = value.trim();
     if (!text) return [];
@@ -15,18 +23,21 @@ export function collectReportPhotoPaths(value: any): string[] {
     return [text];
   }
   if (Array.isArray(value)) return value.flatMap(collectReportPhotoPaths);
-  if (!value || typeof value !== "object") return [];
-  const mime = String(value.mime_type ?? value.mime ?? value.type ?? "").toLowerCase();
+  const record = asRecord(value);
+  if (!record) return [];
+  const mime = String(record.mime_type ?? record.mime ?? record.type ?? "").toLowerCase();
   if (mime.includes("pdf") || mime.startsWith("application/")) return [];
 
   for (const key of PHOTO_PATH_KEYS) {
-    const path = value[key];
+    const path = record[key];
     if (typeof path === "string" && path.trim()) return [path.trim()];
   }
-  return PHOTO_LIST_KEYS.flatMap((key) => collectReportPhotoPaths(value[key]));
+  return PHOTO_LIST_KEYS.flatMap((key) => collectReportPhotoPaths(record[key]));
 }
 
-export function collectReportPhotos(report: any): string[] {
+export function collectReportPhotos(value: unknown): string[] {
+  const report = asRecord(value);
+  if (!report) return [];
   const paths = [
     report?.fotos,
     report?.photos,
@@ -73,14 +84,25 @@ export function collectReportPhotos(report: any): string[] {
   });
 }
 
-export function resolveReportPhotoUrl(value: any, configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1"): string {
-  if (value && typeof value === "object") {
-    return resolveReportPhotoUrl(value.url_file ?? value.url_foto ?? value.url ?? value.file_url ?? value.path ?? value.file_path ?? value.nama_file ?? value.foto ?? value.dokumentasi, configuredApiUrl);
+export function resolveReportPhotoUrl(value: unknown, configuredApiUrl = "https://api.sijangkar.com/api/v1"): string {
+  const record = asRecord(value);
+  if (record) {
+    return resolveReportPhotoUrl(record.url_file ?? record.url_foto ?? record.url ?? record.file_url ?? record.path ?? record.file_path ?? record.nama_file ?? record.foto ?? record.dokumentasi, configuredApiUrl);
   }
   if (typeof value !== "string" || !value.trim()) return "";
 
   const path = value.trim();
-  if (/^(https?:|data:|blob:|\/\/)/i.test(path)) return path;
+  if (/^(data:|blob:)/i.test(path)) return path;
+  if (/^(https?:)?\/\//i.test(path)) {
+    try {
+      const absolute = new URL(path, typeof window === 'undefined' ? undefined : window.location.origin);
+      const configuredHost = new URL(configuredApiUrl).hostname;
+      if (absolute.hostname === configuredHost) {
+        return `/api/proxy/${absolute.pathname.replace(/^\/(?:api\/v\d+\/)?/, '')}${absolute.search}`;
+      }
+    } catch { /* Return unrelated or invalid remote URLs unchanged. */ }
+    return path;
+  }
 
   const apiOrigin = configuredApiUrl.replace(/\/api(?:\/v\d+)?\/?$/i, "").replace(/\/$/, "");
   let normalizedPath = path.replace(/^\/+/, "").replace(/^public\//i, "");
@@ -89,10 +111,13 @@ export function resolveReportPhotoUrl(value: any, configuredApiUrl = process.env
   // Backend feedback documents live under the public dashboard path, outside Laravel's storage symlink.
   if (!normalizedPath.startsWith("storage/") && !normalizedPath.startsWith("dashboard/peta/feedback/")) normalizedPath = `storage/${normalizedPath}`;
 
-  return `${apiOrigin}/${normalizedPath}`;
+  if (/^https?:\/\//i.test(apiOrigin)) return `/api/proxy/${normalizedPath}`;
+  return `/${normalizedPath}`;
 }
 
-export function collectSurveyDocumentationUrls(survey: any): string[] {
+export function collectSurveyDocumentationUrls(value: unknown): string[] {
+  const survey = asRecord(value);
+  if (!survey) return [];
   const values = [
     survey?.foto_scan_geolistrik,
     survey?.foto_scan,

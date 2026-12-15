@@ -2,11 +2,12 @@
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { REPORTS_UPDATED_EVENT, REPORTS_UPDATED_STORAGE_KEY } from "@/lib/report-events";
+import { isApiRecord, type ApiRecord } from '@/lib/report-rows';
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { ssr: false });
 
 export default function PetaWargaPage() {
-  const [laporanList, setLaporanList] = useState<any[]>([]);
+  const [laporanList, setLaporanList] = useState<ApiRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,7 +20,7 @@ export default function PetaWargaPage() {
         const res = await fetch('/api/peta/laporan-daerah', { cache: 'no-store' });
         if (!res.ok) throw new Error(`Gagal mengambil laporan peta (${res.status})`);
         const data = await res.json();
-        if (active) setLaporanList(Array.isArray(data?.laporan) ? data.laporan : []);
+        if (active) setLaporanList(Array.isArray(data?.laporan) ? data.laporan.filter(isApiRecord) : []);
       } catch (error) { console.error(error) } finally { requestInFlight = false; if (active) setLoading(false) }
     }
     void fetchLaporan();

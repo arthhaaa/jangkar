@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import apiClient from '@/services/api-client';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function GET() {
   try {
@@ -11,11 +13,12 @@ export async function GET() {
       headers: { Authorization: `Bearer ${token}` },
     });
     return NextResponse.json(response.data);
-  } catch (error: any) {
-    console.error('Gagal mengambil hasil survei geolistrik:', error.response?.data || error.message);
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error('Gagal mengambil hasil survei geolistrik:', apiError.response?.data || apiError.message);
     return NextResponse.json(
-      { message: error.response?.data?.message || 'Gagal mengambil hasil survei geolistrik' },
-      { status: error.response?.status || 500 },
+      { message: apiError.response?.data?.message || 'Gagal mengambil hasil survei geolistrik' },
+      { status: apiError.response?.status || 500 },
     );
   }
 }

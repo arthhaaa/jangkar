@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import apiClient from '@/services/api-client';
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 export async function GET(request: NextRequest) {
   try {
@@ -24,8 +26,9 @@ export async function GET(request: NextRequest) {
         'Cache-Control': 'public, max-age=86400',
       },
     });
-  } catch (error: any) {
-    console.error('Gagal mengambil gambar potensi kekeringan:', error?.message);
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.error('Gagal mengambil gambar potensi kekeringan:', apiError?.message);
     return NextResponse.json({ success: false, message: 'Gambar overlay tidak ditemukan.' }, { status: 404 });
   }
 }

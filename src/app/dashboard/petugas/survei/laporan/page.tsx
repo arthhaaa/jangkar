@@ -7,6 +7,8 @@ import dynamic from "next/dynamic";
 import ImageUploadField from "@/components/ImageUploadField";
 import { showPopupNotification } from "@/lib/popup-notifications";
 import { markSurveyTicketCompleted } from "@/lib/survey-session";
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
   ssr: false,
@@ -68,7 +70,7 @@ export default function FormHasilSurveiPage() {
           return;
         }
 
-        let coords = laporan.lokasi_parsed?.coordinates || laporan.lokasi?.coordinates || laporan.koordinat;
+        const coords = laporan.lokasi_parsed?.coordinates || laporan.lokasi?.coordinates || laporan.koordinat;
         
         if (Array.isArray(coords) && coords.length >= 2) {
           setForm(prev => ({
@@ -177,9 +179,10 @@ export default function FormHasilSurveiPage() {
       showPopupNotification('success', "Berita acara berhasil disimpan.");
       markSurveyTicketCompleted(nomorTiket || laporan_id || '');
       setIsSubmitted(true);
-    } catch (error: any) {
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
       console.error(error);
-      showPopupNotification('error', error.message || "Terjadi kesalahan saat menyimpan data.");
+      showPopupNotification('error', apiError.message || "Terjadi kesalahan saat menyimpan data.");
     } finally {
       setIsLoading(false);
     }

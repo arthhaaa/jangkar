@@ -3,6 +3,10 @@ import { cookies } from 'next/headers'
 import apiClient from '@/services/api-client'
 import { AUTH_COOKIE_NAME } from '@/services/endpoint'
 import { isAdminToken, isSuperadminToken, isManagedUserRole } from '@/lib/superadmin-user-access'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+import { isApiRecord } from '@/lib/report-rows';
+
+type UserRecord = Record<string, unknown> & { id_role?: string; role?: string };
 
 // GET /api/users — list semua user (admin & petugas)
 export async function GET(req: Request) {
@@ -40,15 +44,15 @@ export async function GET(req: Request) {
     // ==== NORMALISASI RESPONSE ====
     const laravelData = res.data
 
-    let users: any[] = []
-    let meta: any = null
+    let users: UserRecord[] = []
+    let meta: Record<string, unknown> | null = null
 
     if (Array.isArray(laravelData)) {
-      users = laravelData
+      users = laravelData.filter(isApiRecord) as UserRecord[]
     } else if (Array.isArray(laravelData?.data)) {
-      users = laravelData.data
+      users = laravelData.data.filter(isApiRecord) as UserRecord[]
     } else if (Array.isArray(laravelData?.data?.data)) {
-      users = laravelData.data.data
+      users = laravelData.data.data.filter(isApiRecord) as UserRecord[]
       meta = {
         current_page: laravelData.data.current_page,
         last_page: laravelData.data.last_page,
@@ -64,13 +68,14 @@ export async function GET(req: Request) {
         : isManagedUserRole(user)),
       meta,
     })
-  } catch (error: any) {
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
     // Tambahkan log ini agar kita bisa melihat error asli dari backend di terminal
-    console.log("Error GET /api/users:", error.response?.data || error.message)
+    console.log("Error GET /api/users:", apiError.response?.data || apiError.message)
     
-    const status = error.response?.status ?? 500
+    const status = apiError.response?.status ?? 500
     return NextResponse.json(
-      { success: false, message: error.response?.data?.message ?? 'Gagal ambil users' },
+      { success: false, message: apiError.response?.data?.message ?? 'Gagal ambil users' },
       { status }
     )
   }
@@ -112,15 +117,16 @@ export async function POST(req: Request) {
     })
 
     return NextResponse.json(res.data, { status: 201 })
-  } catch (error: any) {
-    console.log("Error POST /api/users:", error.response?.data || error.message)
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    console.log("Error POST /api/users:", apiError.response?.data || apiError.message)
     
-    const status = error.response?.status ?? 500
+    const status = apiError.response?.status ?? 500
     return NextResponse.json(
       {
         success: false,
-        message: error.response?.data?.message ?? 'Gagal buat user',
-        errors: error.response?.data?.errors,
+        message: apiError.response?.data?.message ?? 'Gagal buat user',
+        errors: apiError.response?.data?.errors,
       },
       { status }
     )

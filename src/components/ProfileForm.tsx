@@ -2,12 +2,14 @@
 
 import { useState } from 'react'
 import { User, Phone } from 'lucide-react' // Tambahkan import Phone
-import type { UserProfile } from '@/types/user'
+import type { ProfileUpdatePayload, UserProfile } from '@/types/user'
 import ModalPopup from '@/components/ModalPopup'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 interface Props {
   user: UserProfile
-  onSave: (data: Partial<UserProfile>) => Promise<void>
+  onSave: (data: ProfileUpdatePayload) => Promise<void>
 }
 
 interface FormState {
@@ -58,7 +60,7 @@ export default function ProfileForm({ user, onSave }: Props) {
         return
       }
 
-      const payload: any = {
+      const payload: ProfileUpdatePayload = {
         nama_panjang: form.nama_panjang,
         alamat: form.alamat,
         // 2. Gabungkan kembali +62 saat data dikirim ke database
@@ -78,8 +80,9 @@ export default function ProfileForm({ user, onSave }: Props) {
       
       setForm(prev => ({ ...prev, password_lama: '', password_baru: '' }))
 
-    } catch (err: any) {
-      setNotifMsg(err.message ?? 'Gagal mengubah profile')
+    } catch (err) {
+    const apiError = toApiErrorInfo(err);
+      setNotifMsg(apiError.message ?? 'Gagal mengubah profile')
       setNotifType('error')
       setNotifOpen(true)
     } finally {

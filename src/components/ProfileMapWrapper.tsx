@@ -40,9 +40,9 @@ export default function ProfileMapWrapper({ lat, lng, nama, alamat }: Props) {
           const newLat = position.coords.latitude
           const newLng = position.coords.longitude
           
-          await updateProfile({ 
-            lokasi: { type: 'Point', coordinates: [newLng, newLat] } 
-          } as any)
+          await updateProfile({
+            lokasi: { type: 'Point', coordinates: [newLng, newLat] },
+          })
           
           setNotifMsg('Titik lokasi berhasil diperbarui!')
           setNotifType('success')

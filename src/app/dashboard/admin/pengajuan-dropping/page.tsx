@@ -7,6 +7,8 @@ import DocumentUploadField from "@/components/DocumentUploadField";
 import { collectReportPhotos, resolveReportPhotoUrl } from "@/lib/report-photos";
 import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { showPopupNotification } from "@/lib/popup-notifications";
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { ssr: false });
 
@@ -148,8 +150,9 @@ export default function AdminPengajuanDroppingPage() {
       setPetugasList(users.filter((user: Petugas) =>
         (user.id_role === "ptg" || user.role === "petugas") && user.is_active !== false,
       ));
-    } catch (error: any) {
-      setErrorMsg(error.message || "Gagal memuat data pengajuan.");
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
+      setErrorMsg(apiError.message || "Gagal memuat data pengajuan.");
     } finally {
       setLoading(false);
     }
@@ -208,8 +211,9 @@ export default function AdminPengajuanDroppingPage() {
       setPesanFeedback("");
       setFileSurat(null);
       await fetchData();
-    } catch (error: any) {
-      const message = error.message || "Terjadi kesalahan saat memvalidasi pengajuan."; setErrorMsg(message); showPopupNotification('error', message);
+    } catch (error) {
+    const apiError = toApiErrorInfo(error);
+      const message = apiError.message || "Terjadi kesalahan saat memvalidasi pengajuan."; setErrorMsg(message); showPopupNotification('error', message);
     } finally {
       setIsSubmitting(false);
     }

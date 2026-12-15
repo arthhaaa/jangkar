@@ -1,4 +1,5 @@
 type PetugasRecord = {
+  [key: string]: unknown;
   nama_panjang?: string;
   nama?: string;
   name?: string;
@@ -6,6 +7,10 @@ type PetugasRecord = {
   petugas?: unknown;
   data?: unknown;
   members?: unknown;
+  feedbacks?: unknown;
+  latest_feedback?: unknown;
+  feedback_terakhir?: unknown;
+  feedback?: unknown;
 };
 
 function asNames(value: unknown): string[] {
@@ -22,8 +27,9 @@ function asNames(value: unknown): string[] {
   return [...asNames(person.user), ...asNames(person.petugas), ...asNames(person.data), ...asNames(person.members)];
 }
 
-export function getTeamPetugasNames(report: any): string[] {
-  if (!report || typeof report !== 'object') return [];
+export function getTeamPetugasNames(value: unknown): string[] {
+  if (!value || typeof value !== 'object') return [];
+  const report = value as PetugasRecord;
   const feedbacks = Array.isArray(report.feedbacks) ? report.feedbacks : [];
   const roots = [report, report.latest_feedback, report.feedback_terakhir, report.feedback, ...feedbacks].filter(Boolean);
   for (const root of roots) {

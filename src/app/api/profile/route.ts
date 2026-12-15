@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import apiClient from '@/services/api-client'
 import { ENDPOINTS, AUTH_COOKIE_NAME } from '@/services/endpoint'
 import { ROLE_FROM_LARAVEL, type UserProfile } from '@/types/user'
+import { toApiErrorInfo } from '@/lib/api-error-info';
+
 
 // GET /api/profile → ambil profile user yang login
 export async function GET() {
@@ -48,8 +50,9 @@ export async function GET() {
     }
 
     return NextResponse.json(userProfile)  // ← langsung return user object (untuk kompatibilitas)
-  } catch (error: any) {
-    const status = error.response?.status ?? 500
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    const status = apiError.response?.status ?? 500
     return NextResponse.json(
       { success: false, message: 'Gagal ambil profile' },
       { status }
@@ -81,10 +84,11 @@ export async function PUT(req: Request) {
       success: true,
       data: res.data.data ?? res.data,
     })
-  } catch (error: any) {
-    const status = error.response?.status ?? 500
+  } catch (error) {
+    const apiError = toApiErrorInfo(error);
+    const status = apiError.response?.status ?? 500
     return NextResponse.json(
-      { success: false, message: error.response?.data?.message ?? 'Gagal update profile' },
+      { success: false, message: apiError.response?.data?.message ?? 'Gagal update profile' },
       { status }
     )
   }

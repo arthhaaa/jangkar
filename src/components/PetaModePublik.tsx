@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Navbar from '@/components/Navbar'
+import { isApiRecord, type ApiRecord } from '@/lib/report-rows'
 
 const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), { ssr: false, loading: () => <div style={{ height: '100vh', display: 'grid', placeItems: 'center' }}>Memuat Peta...</div> })
 const AdminLaporanPage = dynamic(() => import('@/app/dashboard/admin/validasi/laporan/page'), { ssr: false })
 
 export default function PetaModePublik({ showNavbar = true, dashboardMode = false }: { showNavbar?: boolean; dashboardMode?: boolean }) {
-  const [laporanList, setLaporanList] = useState<any[]>([])
+  const [laporanList, setLaporanList] = useState<ApiRecord[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
   const [roleChecked, setRoleChecked] = useState(false)
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function PetaModePublik({ showNavbar = true, dashboardMode = fals
     let active = true
     fetch('/api/peta/laporan-daerah', { cache: 'no-store' })
       .then((response) => response.ok ? response.json() : null)
-      .then((json) => { if (active) setLaporanList(Array.isArray(json?.laporan) ? json.laporan : []) })
+      .then((json) => { if (active) setLaporanList(Array.isArray(json?.laporan) ? json.laporan.filter(isApiRecord) : []) })
       .catch(() => { if (active) setLaporanList([]) })
     return () => { active = false }
   }, [roleChecked, isAdmin])
