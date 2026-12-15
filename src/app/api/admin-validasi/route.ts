@@ -34,6 +34,12 @@ export async function POST(req: Request) {
 
     const perluPenugasan = jenis_laporan === 'droping'
       || (jenis_laporan === 'kekeringan' && tahap_feedback !== 'keputusan_akhir');
+    if (jenis_laporan === 'droping' && jenis_feedback === 'diterima') {
+      const volume = volume_air == null || volume_air.trim() === '' ? NaN : Number(volume_air);
+      if (!Number.isSafeInteger(volume) || volume <= 0) {
+        return NextResponse.json({ message: 'Masukkan volume air yang akan dikirim dalam liter, lebih dari 0.' }, { status: 400 });
+      }
+    }
     if (jenis_feedback === 'diterima' && perluPenugasan && (petugasIds.length < 2 || petugasIds.length > 5)) {
       return NextResponse.json({ message: 'Pilih 2 sampai 5 petugas untuk laporan yang disetujui.' }, { status: 400 });
     }

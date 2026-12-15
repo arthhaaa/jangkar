@@ -14,19 +14,37 @@ type MenuItem = { label: string; href?: string; children?: { label: string; href
 const MENU_CONFIG: Record<Role, MenuItem[]> = {
   warga: [
     { label: 'Beranda', href: '/dashboard/warga' },
-    { label: 'Peta', href: '/dashboard/warga/peta' },
+    {
+      label: 'Peta',
+      children: [
+        { label: 'Peta Mitigasi Kekeringan', href: '/dashboard/peta/mitigasi-kekeringan' },
+        { label: 'Peta Potensi Kekeringan', href: '/dashboard/peta/potensi-kekeringan' },
+      ],
+    },
     { label: 'Laporan', href: '/dashboard/warga/laporan' },
     { label: 'Pengajuan Dropping Air Bersih', href: '/dashboard/warga/pengajuan/dropping-air' },
     { label: 'Pengajuan Geolistrik', href: '/dashboard/warga/pengajuan/geolistrik' },
   ],
   petugas: [
     { label: 'Beranda', href: '/dashboard/petugas' },
-    { label: 'Peta Laporan', href: '/dashboard/petugas/lapangan' },
+    {
+      label: 'Peta',
+      children: [
+        { label: 'Peta Mitigasi Kekeringan', href: '/dashboard/peta/mitigasi-kekeringan' },
+        { label: 'Peta Potensi Kekeringan', href: '/dashboard/peta/potensi-kekeringan' },
+      ],
+    },
     { label: 'Laporan Lapangan', href: '/dashboard/petugas/survei' },
   ],
   admin: [
     { label: 'Beranda', href: '/dashboard/admin' },
-    { label: 'Peta Laporan', href: '/dashboard/admin/validasi/laporan' },
+    {
+      label: 'Peta',
+      children: [
+        { label: 'Peta Mitigasi Kekeringan', href: '/dashboard/peta/mitigasi-kekeringan' },
+        { label: 'Peta Potensi Kekeringan', href: '/dashboard/peta/potensi-kekeringan' },
+      ],
+    },
     { label: 'Riwayat Validasi', href: '/dashboard/admin/riwayat-validasi' },
     {
       label: 'Laporan Lapangan',
@@ -40,7 +58,13 @@ const MENU_CONFIG: Record<Role, MenuItem[]> = {
   ],
   superadmin: [
     { label: 'Beranda', href: '/dashboard/superadmin' },
-    { label: 'Peta', href: '/dashboard/superadmin/peta' },
+    {
+      label: 'Peta',
+      children: [
+        { label: 'Peta Mitigasi Kekeringan', href: '/dashboard/peta/mitigasi-kekeringan' },
+        { label: 'Peta Potensi Kekeringan', href: '/dashboard/peta/potensi-kekeringan' },
+      ],
+    },
     { label: 'Laporan', href: '/dashboard/superadmin/survei' },
     { label: 'Manajemen Pengguna', href: '/dashboard/superadmin/users' },
   ],
@@ -384,6 +408,7 @@ export default function DashboardLayout({
     >
       {/* ============ NAVBAR (TRANSPARAN + AUTO-HIDE) ============ */}
       <header
+        className="dashboard-header"
         style={{
           position: 'fixed',
           top: 0,
@@ -440,6 +465,7 @@ export default function DashboardLayout({
 
         {/* MENU PILL MERAH */}
         <nav
+          className="dashboard-nav"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -454,7 +480,11 @@ export default function DashboardLayout({
         >
           {menuItems.map((item) => {
             if (item.children) {
-              return <NavDropdown key={item.label} item={item} active={pathname.includes('/rekap-survey')} />
+              const active = item.children.some((child) => {
+                const childPath = child.href.split('?')[0]
+                return pathname === childPath || pathname.startsWith(childPath + '/')
+              })
+              return <NavDropdown key={item.label} item={item} active={active} />
             }
             const href = item.href || '#'
             const pathOnly = href.split('?')[0]

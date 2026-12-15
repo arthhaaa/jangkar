@@ -66,7 +66,7 @@ export default function PublicDetailLaporanPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, borderBottom: '1px solid #eee', paddingBottom: 16 }}>
           <div>
             <h1 style={{ fontSize: 24, fontWeight: 'bold', marginBottom: 8 }}>Detail Laporan</h1>
-            <p style={{ color: '#666', fontSize: 14 }}>Nomor tiket: <strong>{laporan.nomor_tiket || laporan.id}</strong></p>
+            <p style={{ color: '#666', fontSize: 14 }}>Nomor tiket: <strong>{laporan.nomor_tiket ?? laporan.no_tiket ?? laporan.id ?? '-'}</strong></p>
           </div>
           <div>{renderStatus(laporan.status_efektif || laporan.status_pengaduan)}</div>
         </div>

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { X, Loader2, CheckCircle2, Bell } from "lucide-react";
 import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
 import { getTeamPetugasNames } from "@/lib/team-petugas";
-import { resolveReportPhotoUrl } from "@/lib/report-photos";
+import { collectReportPhotos, resolveReportPhotoUrl } from "@/lib/report-photos";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
   ssr: false,
@@ -16,18 +16,6 @@ const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
 function toPublicFileUrl(value: any): string | null {
   const url = resolveReportPhotoUrl(value)
   return url || null
-}
-
-function collectReportPhotos(report: any): string[] {
-  const values = [report?.foto, report?.["foto[]"], report?.fotos, report?.photos, report?.foto_url, report?.url_foto, report?.foto_laporan, report?.foto_scan, report?.dokumentasi_url, report?.dokumentasi, report?.foto_hasil, report?.gambar, report?.lampiran_foto, report?.lampiran]
-  const urls = values.flatMap((value) => {
-    let parsed = value
-    if (typeof parsed === 'string' && /^[\[{]/.test(parsed.trim())) {
-      try { parsed = JSON.parse(parsed) } catch { /* gunakan sebagai path */ }
-    }
-    return (Array.isArray(parsed) ? parsed : [parsed]).map(toPublicFileUrl).filter(Boolean) as string[]
-  })
-  return Array.from(new Set(urls))
 }
 
 function getAssignmentPdf(report: any): string | null {

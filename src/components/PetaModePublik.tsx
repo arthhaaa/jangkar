@@ -5,19 +5,47 @@ import dynamic from 'next/dynamic'
 import Navbar from '@/components/Navbar'
 
 const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), { ssr: false, loading: () => <div style={{ height: '100vh', display: 'grid', placeItems: 'center' }}>Memuat Peta...</div> })
+const AdminLaporanPage = dynamic(() => import('@/app/dashboard/admin/validasi/laporan/page'), { ssr: false })
 
-export default function PetaModePublik() {
+export default function PetaModePublik({ showNavbar = true, dashboardMode = false }: { showNavbar?: boolean; dashboardMode?: boolean }) {
   const [laporanList, setLaporanList] = useState<any[]>([])
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [roleChecked, setRoleChecked] = useState(false)
   useEffect(() => {
+    if (!dashboardMode) {
+      setRoleChecked(true)
+      return
+    }
+    let active = true
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((json) => {
+        if (!active) return
+        const user = json?.data
+        setIsAdmin(user?.role === 'admin' || String(user?.id_role ?? '').toLowerCase() === 'adm')
+      })
+      .catch(() => { if (active) setIsAdmin(false) })
+      .finally(() => { if (active) setRoleChecked(true) })
+    return () => { active = false }
+  }, [dashboardMode])
+
+  useEffect(() => {
+    if (!roleChecked || isAdmin) return
     let active = true
     fetch('/api/peta/laporan-daerah', { cache: 'no-store' })
       .then((response) => response.ok ? response.json() : null)
       .then((json) => { if (active) setLaporanList(Array.isArray(json?.laporan) ? json.laporan : []) })
       .catch(() => { if (active) setLaporanList([]) })
     return () => { active = false }
-  }, [])
+  }, [roleChecked, isAdmin])
+
+  if (!roleChecked) return <div style={{ position: 'relative', width: '100%', height: '100vh', display: 'grid', placeItems: 'center', background: '#f1f5f9', color: '#475569' }}>Memuat peta...</div>
+  if (isAdmin) {
+    return <AdminLaporanPage />
+  }
+
   return <div style={{ position: 'relative', width: '100%', height: '100vh', overflow: 'hidden' }}>
-    <Navbar />
+    {showNavbar && <Navbar />}
     <PetaInteraktif role="warga" laporanList={laporanList} isModeLapor={false} />
   </div>
 }

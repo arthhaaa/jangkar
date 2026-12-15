@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { Loader2 } from "lucide-react";
 import { REPORTS_UPDATED_EVENT, REPORTS_UPDATED_STORAGE_KEY } from "@/lib/report-events";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { ssr: false });
@@ -11,18 +10,22 @@ export default function PetaWargaPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    let requestInFlight = false;
     async function fetchLaporan() {
+      if (requestInFlight) return;
+      requestInFlight = true;
       try {
         const res = await fetch('/api/peta/laporan-daerah', { cache: 'no-store' });
         if (!res.ok) throw new Error(`Gagal mengambil laporan peta (${res.status})`);
         const data = await res.json();
-        setLaporanList(Array.isArray(data?.laporan) ? data.laporan : []);
-      } catch (error) { console.error(error) } finally { setLoading(false) }
+        if (active) setLaporanList(Array.isArray(data?.laporan) ? data.laporan : []);
+      } catch (error) { console.error(error) } finally { requestInFlight = false; if (active) setLoading(false) }
     }
     void fetchLaporan();
     const refreshTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void fetchLaporan();
-    }, 10000);
+    }, 30000);
     const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void fetchLaporan(); };
     const refreshFromStorage = (event: StorageEvent) => { if (event.key === REPORTS_UPDATED_STORAGE_KEY) void fetchLaporan(); };
     window.addEventListener('focus', fetchLaporan);
@@ -30,6 +33,7 @@ export default function PetaWargaPage() {
     window.addEventListener('storage', refreshFromStorage);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
+      active = false;
       window.clearInterval(refreshTimer);
       window.removeEventListener('focus', fetchLaporan);
       window.removeEventListener(REPORTS_UPDATED_EVENT, fetchLaporan);
@@ -37,8 +41,6 @@ export default function PetaWargaPage() {
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, []);
-
-  if (loading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100vh', overflow: 'hidden' }}>

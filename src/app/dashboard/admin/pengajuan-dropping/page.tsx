@@ -25,7 +25,7 @@ const statusLaporan = (laporan: any) => String(
 ).toLowerCase();
 
 const laporanMasihMenunggu = (laporan: any) => ![
-  "sp03", "diterima", "disetujui", "selesai", "approved", "sp04", "ditolak", "rejected",
+  "sp02", "diproses", "proses", "sp03", "diterima", "disetujui", "selesai", "approved", "sp04", "ditolak", "rejected",
 ].includes(statusLaporan(laporan));
 
 const formatStatus = (laporan: any) => {
@@ -69,6 +69,32 @@ function asPoint(raw: any): [number, number] | null {
   return Number.isFinite(first) && Number.isFinite(second) ? [first, second] : null;
 }
 
+function getAdminFeedbackHistory(report: any): any[] {
+  const values = [report?.feedbacks, report?.riwayat_feedback, report?.riwayat, report?.feedback, report?.feedback_terakhir, report?.latest_feedback]
+    .flatMap((value) => Array.isArray(value) ? value : value ? [value] : []);
+  const seen = new Set<string>();
+  return values.filter((item) => {
+    if (!item || typeof item !== "object") return false;
+    const key = String(item.id ?? `${item.jenis_feedback ?? item.status ?? ""}:${item.created_at ?? ""}:${item.pesan_feedback ?? ""}`);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function getFeedbackDocuments(feedback: any): { label: string; url: string }[] {
+  const direct = [feedback?.surat_tugas_url, feedback?.url_surat_tugas, feedback?.file_surat_tugas, feedback?.surat_tugas];
+  let attachments = feedback?.lampiran ?? feedback?.lampirans ?? feedback?.attachments ?? feedback?.media;
+  if (typeof attachments === "string" && /^[\[{]/.test(attachments.trim())) {
+    try { attachments = JSON.parse(attachments); } catch { attachments = [attachments]; }
+  }
+  const paths = [...direct, ...(Array.isArray(attachments) ? attachments : attachments ? [attachments] : [])];
+  return Array.from(new Set(paths.map((item) => {
+    const path = typeof item === "string" ? item : item?.url_file ?? item?.url ?? item?.file_url ?? item?.path ?? item?.file_path ?? item?.nama_file;
+    return typeof path === "string" && path.trim() ? resolveReportPhotoUrl(path) : "";
+  }).filter(Boolean))).map((url, index) => ({ label: index === 0 ? "Buka dokumen admin" : `Buka dokumen ${index + 1}`, url }));
+}
+
 export default function AdminPengajuanDroppingPage() {
   const [laporanList, setLaporanList] = useState<any[]>([]);
   const [petugasList, setPetugasList] = useState<Petugas[]>([]);
@@ -100,8 +126,13 @@ export default function AdminPengajuanDroppingPage() {
       const rawReports = Array.isArray(reportsJson?.pengajuan) ? reportsJson.pengajuan : [];
       const mapReports = Array.isArray(mapJson?.droping) ? mapJson.droping : [];
       const mapById = new Map<string, any>(mapReports.map((report: any) => [String(report.id), report]));
-      const normalized = rawReports.map((report: any) => {
-        const mapReport = mapById.get(String(report.id));
+      const reportsById = new Map<string, any>();
+      [...mapReports, ...rawReports].forEach((report: any) => {
+        const id = report?.id ?? report?.id_laporan ?? report?.laporan_id;
+        if (id != null) reportsById.set(String(id), { ...reportsById.get(String(id)), ...report });
+      });
+      const normalized = Array.from(reportsById.values()).map((report: any) => {
+        const mapReport = mapById.get(String(report.id ?? report.id_laporan ?? report.laporan_id));
         const point = asPoint(report.koordinat || report.lokasi_parsed || report.lokasi)
           || asPoint(mapReport?.koordinat);
         return {
@@ -145,6 +176,9 @@ export default function AdminPengajuanDroppingPage() {
   const handleValidasi = async (decision: "diterima" | "ditolak") => {
     if (!selectedLaporan) return;
     if (decision === "diterima" && !fileSurat) return setErrorMsg("Unggah surat tugas sebelum menyetujui pengajuan.");
+    if (decision === "diterima" && (!Number.isSafeInteger(volumeKirim) || volumeKirim <= 0)) {
+      return setErrorMsg("Masukkan volume air yang akan dikirim dalam liter, lebih dari 0.");
+    }
     if (decision === "diterima" && (selectedPetugas.length < 2 || selectedPetugas.length > 5)) {
       return setErrorMsg("Pilih 2 sampai 5 petugas untuk surat tugas.");
     }
@@ -159,7 +193,7 @@ export default function AdminPengajuanDroppingPage() {
       formData.append("laporan_id", String(selectedLaporan.id));
       formData.append("jenis_feedback", decision);
       formData.append("pesan_feedback", pesanFeedback.trim() || "Pengajuan disetujui dan petugas ditugaskan.");
-      if (decision === "diterima") formData.append("volume_air", String(volumeKirim || selectedLaporan.volume_air || 0));
+      if (decision === "diterima") formData.append("volume_air", String(volumeKirim));
       if (fileSurat) formData.append("surat_tugas", fileSurat);
       if (decision === "diterima") formData.append("petugas_ids", JSON.stringify(selectedPetugas));
 
@@ -207,7 +241,7 @@ export default function AdminPengajuanDroppingPage() {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 18 }}>
             <div>
               <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Validasi Pengajuan</h2>
-              <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>Nomor Tiket: {selectedLaporan.nomor_tiket || selectedLaporan.no_tiket || `#${selectedLaporan.id}`}</p>
+              <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 13 }}>Nomor Tiket: {selectedLaporan.nomor_tiket ?? selectedLaporan.no_tiket ?? selectedLaporan.id ?? "-"}</p>
             </div>
             <button type="button" aria-label="Tutup detail laporan" title="Tutup detail" onClick={() => setSelectedLaporan(null)} style={{ display: "grid", placeItems: "center", width: 34, height: 34, flexShrink: 0, border: "1px solid #fecaca", borderRadius: 9, background: "#fee2e2", color: "#b91c1c", cursor: "pointer" }}><X size={19} /></button>
           </div>
@@ -244,7 +278,7 @@ export default function AdminPengajuanDroppingPage() {
               <section style={sectionStyle}>
                 <label htmlFor="volume-dropping-admin" style={{ ...labelStyle, display: "block", marginBottom: 6 }}>Volume air yang akan dikirim (liter)</label>
                 <input id="volume-dropping-admin" type="text" inputMode="numeric" value={Number(volumeKirim || 0).toLocaleString("id-ID")} onChange={(event) => setVolumeKirim(Number(event.target.value.replace(/\D/g, "")))} style={inputStyle} />
-                <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 11 }}>Jumlah kirim dapat berbeda dari permohonan; angka ini akan menjadi acuan petugas.</p>
+                <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 11 }}>Sesuaikan dengan kapasitas armada/perusahaan yang ditugaskan. Volume ini menjadi acuan petugas dan boleh berbeda dari jumlah permohonan.</p>
               </section>
               <section style={sectionStyle}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
@@ -282,11 +316,25 @@ export default function AdminPengajuanDroppingPage() {
               </div>
             </>
           ) : (
-            <section style={{ ...sectionStyle, background: statusLaporan(selectedLaporan).includes("tolak") ? "#fef2f2" : "#f0fdfa", borderRadius: 10, padding: 12 }}>
-              <strong style={{ color: "#0f172a" }}>{formatStatus(selectedLaporan)}</strong>
-              {selectedLaporan.feedback?.pesan_feedback && <p style={{ color: "#475569", fontSize: 13, marginBottom: 0 }}>{selectedLaporan.feedback.pesan_feedback}</p>}
-              {getTeamPetugasNames(selectedLaporan).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 9 }} aria-label="Tim petugas">{getTeamPetugasNames(selectedLaporan).map((name, index) => <span key={`${name}-${index}`} style={{ padding: "4px 9px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 11, fontWeight: 700 }}>{name}</span>)}</div>}
-            </section>
+            <>
+              <section style={{ ...sectionStyle, background: statusLaporan(selectedLaporan).includes("tolak") ? "#fef2f2" : "#f0fdfa", borderRadius: 10, padding: 12 }}>
+                <strong style={{ color: "#0f172a" }}>{formatStatus(selectedLaporan)}</strong>
+                <p style={{ margin: "8px 0 0", color: "#475569", fontSize: 12 }}>Volume yang ditetapkan admin: <strong>{Number(selectedLaporan.feedback?.volume_air ?? getAdminFeedbackHistory(selectedLaporan).find((item) => item.volume_air != null)?.volume_air ?? selectedLaporan.volume_air ?? 0).toLocaleString("id-ID")} liter</strong></p>
+                {getTeamPetugasNames(selectedLaporan).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 9 }} aria-label="Tim petugas">{getTeamPetugasNames(selectedLaporan).map((name, index) => <span key={`${name}-${index}`} style={{ padding: "4px 9px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 11, fontWeight: 700 }}>{name}</span>)}</div>}
+              </section>
+              <section style={sectionStyle}>
+                <strong style={{ display: "block", marginBottom: 9, color: "#0f172a", fontSize: 13 }}>Riwayat instruksi dan dokumen admin</strong>
+                {getAdminFeedbackHistory(selectedLaporan).length ? getAdminFeedbackHistory(selectedLaporan).map((feedback, index) => {
+                  const documents = getFeedbackDocuments(feedback);
+                  return <div key={String(feedback.id ?? index)} style={{ padding: "10px 0", borderTop: index ? "1px solid #e2e8f0" : undefined }}>
+                    <div style={{ color: "#64748b", fontSize: 11 }}>{feedback.jenis_feedback || feedback.status || "Tindakan admin"}{feedback.created_at ? ` · ${new Date(feedback.created_at).toLocaleString("id-ID")}` : ""}</div>
+                    <p style={{ margin: "5px 0", color: "#334155", fontSize: 13, whiteSpace: "pre-wrap" }}>{feedback.pesan_feedback || "Tidak ada catatan admin."}</p>
+                    {documents.map((document) => <a key={document.url} href={document.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", margin: "3px 8px 3px 0", color: "#1d4ed8", fontSize: 12, fontWeight: 700 }}>{document.label}</a>)}
+                  </div>;
+                }) : <p style={{ margin: 0, color: "#64748b", fontSize: 12 }}>Riwayat dokumen/catatan belum dikirim kembali oleh backend.</p>}
+                {selectedLaporan.feedback?.pesan_feedback && !getAdminFeedbackHistory(selectedLaporan).length && <p style={{ color: "#475569", fontSize: 13, marginBottom: 0 }}>{selectedLaporan.feedback.pesan_feedback}</p>}
+              </section>
+            </>
           )}
 
           {(errorMsg || successMsg) && <p role="status" style={{ color: errorMsg ? "#b91c1c" : "#047857", fontSize: 13, margin: "12px 0 0" }}>{errorMsg || successMsg}</p>}

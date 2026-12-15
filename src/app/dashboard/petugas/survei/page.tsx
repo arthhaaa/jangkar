@@ -6,6 +6,7 @@ import { AlertTriangle, Bell, ClipboardList, Clock3, Droplets, Eye, FilePlus2, H
 import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
 import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { resolveReportPhotoUrl } from "@/lib/report-photos";
+import { getCompletedSurveyTickets } from "@/lib/survey-session";
 
 type Tab = "tugas" | "riwayat";
 
@@ -35,12 +36,48 @@ const normalizeIds = (value: any): string[] => {
   return [String(value)];
 };
 
-const getReportId = (survey: any) => String(survey.id_laporan ?? survey.laporan_id ?? survey.laporan?.id ?? "");
+const getReportId = (survey: any) => String(survey.id_laporan_geolistrik ?? survey.laporan_id_geolistrik ?? survey.id_laporan ?? survey.laporan_id ?? survey.laporan_geolistrik_id ?? survey.report_id ?? survey.laporan?.id ?? "");
+const getGeolistrikReportId = (report: any) => {
+  return String(report.id ?? report.id_laporan_geolistrik ?? report.laporan_id_geolistrik ?? report.id_laporan ?? report.laporan_id ?? report.laporan?.id ?? "");
+};
 const getReportType = (report: any) => {
   const type = String(report.jenis_laporan || report.jenis_survei || report.laporan?.jenis_laporan || "kekeringan").toLowerCase();
   return type.includes("geo") ? "geolistrik" : type.includes("drop") ? "droping" : "kekeringan";
 };
-const getReportKey = (report: any) => `${getReportType(report)}:${getReportId(report)}`;
+const getReportMatchKeys = (report: any) => {
+  const type = getReportType(report);
+  const relatedReport = report.laporan ?? report.report ?? report.laporan_geolistrik ?? {};
+  const ids = [
+    report.id,
+    report.id_laporan_geolistrik,
+    report.laporan_id_geolistrik,
+    report.id_laporan,
+    report.laporan_id,
+    report.laporan_geolistrik_id,
+    report.report_id,
+    relatedReport.id,
+    relatedReport.id_laporan_geolistrik,
+    relatedReport.laporan_id_geolistrik,
+    relatedReport.id_laporan,
+    relatedReport.laporan_id,
+    relatedReport.laporan_geolistrik_id,
+    relatedReport.report_id,
+  ].filter((value) => value != null && String(value).trim());
+  const tickets = [
+    report.nomor_tiket,
+    report.no_tiket,
+    report.nomor_referensi,
+    report.nomor_tiket_laporan,
+    relatedReport.nomor_tiket,
+    relatedReport.no_tiket,
+    relatedReport.nomor_referensi,
+    relatedReport.nomor_tiket_laporan,
+  ].filter((value) => value != null && String(value).trim());
+  return new Set([
+    ...ids.map((id) => `${type}:${String(id).trim().toLowerCase()}`),
+    ...tickets.map((ticket) => `ticket:${String(ticket).trim().toLowerCase()}`),
+  ]);
+};
 const formatReportInputDate = (report: any) => {
   const values = [report.created_at, report.tanggal_pelaporan, report.waktu_penginputan];
   const value = values.find((item) => typeof item === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(item)) || values.find(Boolean);
@@ -65,10 +102,15 @@ export default function PetugasSurveiPage() {
   const [userId, setUserId] = useState("");
   const [laporanList, setLaporanList] = useState<any[]>([]);
   const [surveiList, setSurveiList] = useState<any[]>([]);
+  const [completedTickets, setCompletedTickets] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>("tugas");
   const [selectedHistory, setSelectedHistory] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    setCompletedTickets(getCompletedSurveyTickets());
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,20 +163,40 @@ export default function PetugasSurveiPage() {
     };
   }, []);
 
+  const surveyMatchKeys = useMemo(() => {
+    const keys = new Set<string>();
+    surveiList.forEach((survey) => getReportMatchKeys(survey).forEach((key) => keys.add(key)));
+    return keys;
+  }, [surveiList]);
+  const assignedReportMatchKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (!userId) return keys;
+    laporanList
+      .filter((report) => getAssignedPetugasIds(report).includes(userId))
+      .forEach((report) => getReportMatchKeys(report).forEach((key) => keys.add(key)));
+    return keys;
+  }, [laporanList, userId]);
   const historySaya = useMemo(() => {
     if (!userId) return [];
     return surveiList.filter((survey) => {
-      const ownerValues = [survey.id_petugas, survey.petugas_id, survey.id_user, survey.user_id, survey.created_by, survey.petugas, survey.user]
-        .flatMap(normalizeIds);
-      return ownerValues.includes(userId);
+      const ownerValues = [
+        survey.id_petugas, survey.petugas_id, survey.id_petugas_survei, survey.petugas_survei_id,
+        survey.id_user_petugas, survey.user_id_petugas, survey.id_user, survey.user_id,
+        survey.created_by, survey.created_by_id, survey.petugas, survey.petugas_survei, survey.user,
+      ].flatMap(normalizeIds);
+      const submittedByMe = ownerValues.includes(userId);
+      const belongsToMyAssignedTeam = Array.from(getReportMatchKeys(survey)).some((key) => assignedReportMatchKeys.has(key));
+      return submittedByMe || belongsToMyAssignedTeam;
     }).sort((a, b) => new Date(b.created_at || b.tanggal_survei || 0).getTime() - new Date(a.created_at || a.tanggal_survei || 0).getTime());
-  }, [surveiList, userId]);
-
-  const idSurveiTerisi = useMemo(() => new Set(surveiList.map(getReportKey).filter((key) => !key.endsWith(":"))), [surveiList]);
+  }, [surveiList, userId, assignedReportMatchKeys]);
   const tugasSaya = useMemo(() => laporanList.filter((report) => {
     if (!userId || isRejected(report)) return false;
-    return getAssignedPetugasIds(report).includes(userId) && !idSurveiTerisi.has(`${getReportType(report)}:${report.id}`);
-  }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [laporanList, userId, idSurveiTerisi]);
+    const alreadySurveyed = Array.from(getReportMatchKeys(report)).some((key) => surveyMatchKeys.has(key));
+    const ticket = String(report.nomor_tiket ?? report.no_tiket ?? report.nomor_referensi ?? '').trim().toLowerCase();
+    const markedCompleteThisSession = ticket && completedTickets.includes(ticket);
+    const markedCompleteByBackend = Boolean(report.is_sudah_disurvei || report.latest_survei || report.latestSurvei || report.survei_terisi);
+    return getAssignedPetugasIds(report).includes(userId) && !alreadySurveyed && !markedCompleteThisSession && !markedCompleteByBackend;
+  }).sort((a, b) => new Date(b.created_at || b.tanggal_pelaporan || 0).getTime() - new Date(a.created_at || a.tanggal_pelaporan || 0).getTime()), [laporanList, userId, surveyMatchKeys, completedTickets]);
 
   const fotoUrl = (url?: string) => resolveReportPhotoUrl(url);
 
@@ -174,8 +236,8 @@ export default function PetugasSurveiPage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))", gap: 14 }}>
             {displayedList.map((item: any, index: number) => {
               const isHistory = activeTab === "riwayat";
-              const reportId = isHistory ? getReportId(item) : String(item.id);
               const kind = isHistory ? String(item.jenis_laporan || item.jenis_survei || item.laporan?.jenis_laporan || "kekeringan") : item.jenis_laporan;
+              const reportId = kind === "geolistrik" ? getGeolistrikReportId(item) : isHistory ? getReportId(item) : String(item.id);
               const Icon = getTypeIcon(kind);
               const reportVillage = toLabel(item.laporan?.desa || item.desa || item.nama_desa);
               const reportDistrict = toLabel(item.kecamatan || item.nama_kecamatan);

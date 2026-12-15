@@ -393,12 +393,15 @@ export default function HomePage() {
             <ul className="footer-developer-list">
               <li>Atsilah Fakihatul Jannah</li>
               <li>Intan Muliawati Rayhana</li>
-              <li>Nayla Lisabrina Salsabilla</li>
+              <li>Nayla Lisabrina Salsabella</li>
               <li>Quartha Yudha</li>
               <li>Muhammad Habib Ar-Rasyid Ashar</li>
               <li>Muhammad Radhitya Arifiansyah</li>
               <li>Randy Putranto</li>
             </ul>
+            <Link href="/tim-pengembang" className="footer-team-button">
+              Lihat peran dan kontak anggota <ArrowRight size={15} aria-hidden="true" />
+            </Link>
           </div>
         </div>
 

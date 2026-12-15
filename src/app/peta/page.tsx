@@ -19,7 +19,11 @@ export default function PetaPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let active = true
+    let requestInFlight = false
     async function fetchLaporan() {
+      if (requestInFlight) return
+      requestInFlight = true
       try {
         // ✅ Endpoint PUBLIK (200 tanpa token) — sudah diverifikasi via curl
         const res = await fetch('/api/peta/laporan-daerah', {
@@ -37,18 +41,19 @@ export default function PetaPage() {
         }
 
         const json = await res.json()
-        setLaporanList(Array.isArray(json?.laporan) ? json.laporan : [])
+        if (active) setLaporanList(Array.isArray(json?.laporan) ? json.laporan : [])
       } catch (error) {
         console.error('Gagal fetch laporan:', error)
-        setLaporanList([])
+        if (active) setLaporanList([])
       } finally {
-        setLoading(false)
+        requestInFlight = false
+        if (active) setLoading(false)
       }
     }
     void fetchLaporan()
     const refreshTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void fetchLaporan()
-    }, 10000)
+    }, 30000)
     const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void fetchLaporan() }
     const refreshFromStorage = (event: StorageEvent) => { if (event.key === REPORTS_UPDATED_STORAGE_KEY) void fetchLaporan() }
     window.addEventListener('focus', fetchLaporan)
@@ -56,6 +61,7 @@ export default function PetaPage() {
     window.addEventListener('storage', refreshFromStorage)
     document.addEventListener('visibilitychange', refreshWhenVisible)
     return () => {
+      active = false
       window.clearInterval(refreshTimer)
       window.removeEventListener('focus', fetchLaporan)
       window.removeEventListener(REPORTS_UPDATED_EVENT, fetchLaporan)
@@ -70,9 +76,9 @@ export default function PetaPage() {
       <PetaInteraktif
         role="warga"
         laporanList={laporanList}
-        loading={loading}
         isModeLapor={false}
       />
+      {loading && <div role="status" style={{ position: 'absolute', zIndex: 1200, bottom: 24, left: '50%', transform: 'translateX(-50%)', padding: '8px 12px', borderRadius: 999, background: 'rgba(255,255,255,.94)', color: '#475569', boxShadow: '0 3px 12px #0f172a25', fontSize: 12 }}>Memuat titik laporan…</div>}
     </div>
   )
 }

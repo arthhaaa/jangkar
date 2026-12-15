@@ -20,10 +20,22 @@ export async function GET(req: Request) {
     // ✅ JIKA FRONTEND MINTA DAFTAR SURVEI
     if (cekSurvei === 'true') {
       try {
-        const response = await apiClient.get('/survei-lapangan', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        return NextResponse.json(response.data);
+        const headers = { Authorization: `Bearer ${token}` };
+        const [lapangan, geolistrik] = await Promise.all([
+          apiClient.get('/survei-lapangan', { headers }).catch(() => null),
+          apiClient.get('/survei-geolistrik', { headers }).catch(() => null),
+        ]);
+        const rows = (value: any) => {
+          const payload = value?.data;
+          if (Array.isArray(payload?.data)) return payload.data;
+          if (Array.isArray(payload)) return payload;
+          if (Array.isArray(payload?.data?.data)) return payload.data.data;
+          return [];
+        };
+        return NextResponse.json({ data: [
+          ...rows(lapangan).map((survey: any) => ({ ...survey, jenis_laporan: survey.jenis_laporan || 'kekeringan' })),
+          ...rows(geolistrik).map((survey: any) => ({ ...survey, jenis_laporan: 'geolistrik' })),
+        ] });
       } catch (err: any) {
         console.error("Gagal ambil survei:", err.response?.data || err.message);
         return NextResponse.json({ data: [] }); // Kembalikan array kosong jika error
@@ -109,9 +121,12 @@ export async function GET(req: Request) {
     });
     const kekeringan = mergeAssignments(parseFeatures(layers.kekeringan, 'kekeringan'), kekeringanById);
     const droping = mergeAssignments(parseFeatures(layers.droping_air, 'droping'), droppingById);
-    const geolistrikDetails = new Map<string, any>(extractReportRows(geolistrikResponse)
-      .filter((report: any) => report?.id != null)
-      .map((report: any) => [String(report.id), report]));
+    const geolistrikDetails = new Map<string, any>();
+    extractReportRows(geolistrikResponse).forEach((report: any) => {
+      [report.id, report.id_laporan_geolistrik, report.laporan_id_geolistrik, report.id_laporan, report.laporan_id]
+        .filter((id: any) => id != null)
+        .forEach((id: any) => geolistrikDetails.set(String(id), report));
+    });
     const publicGeolistrikFeatures = geolistrikMapResponse?.data?.features;
     const geolistrik = (Array.isArray(publicGeolistrikFeatures) ? publicGeolistrikFeatures : []).flatMap((feature: any) => {
       const properties = feature?.properties ?? {};
@@ -120,12 +135,32 @@ export async function GET(req: Request) {
 
       const isSurveyPoint = properties.kategori_geolistrik === 'titik_mata_air'
         || properties.jenis_laporan === 'survei_geolistrik';
-      const id = properties.id ?? feature.id;
-      const report = !isSurveyPoint && id != null ? geolistrikDetails.get(String(id)) : null;
+      const mapFeatureId = properties.id ?? feature.id;
+      const report = !isSurveyPoint
+        ? [properties.id_laporan_geolistrik, properties.laporan_id_geolistrik, properties.id_laporan, properties.laporan_id, mapFeatureId]
+          .filter((id: any) => id != null)
+          .map((id: any) => geolistrikDetails.get(String(id)))
+          .find(Boolean) ?? null
+        : null;
+      const reportIdCandidates = [
+        report?.id_laporan_geolistrik,
+        report?.laporan_id_geolistrik,
+        report?.id_laporan,
+        report?.laporan_id,
+        report?.id,
+        properties.id_laporan_geolistrik,
+        properties.laporan_id_geolistrik,
+        properties.id_laporan,
+        properties.laporan_id,
+        mapFeatureId,
+      ];
+      const canonicalReportId = reportIdCandidates.find((value: any) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value));
+      const id = isSurveyPoint ? mapFeatureId : canonicalReportId ?? report?.id ?? mapFeatureId;
       const merged = {
         ...properties,
         ...report,
         id: id == null ? undefined : String(id),
+        ...(!isSurveyPoint && id != null ? { id_laporan_geolistrik: String(id) } : {}),
         alamat_lokasi: properties.alamat_lokasi
           ?? (isSurveyPoint ? `Titik hasil survei${properties.desa ? ` · ${properties.desa}` : ''}` : undefined),
         nama_pelapor: properties.nama_pelapor ?? properties.pemohon ?? properties.nama,
@@ -186,7 +221,51 @@ export async function POST(req: Request) {
 
     if (!token) return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
 
-    const laravelRes = await apiClient.post('/survei-lapangan', formData, {
+    const jenisLaporan = String(formData.get('jenis_laporan') || 'kekeringan');
+    const isGeolistrik = jenisLaporan === 'geolistrik';
+    const laporanId = formData.get('id_laporan');
+    let endpoint = '/survei-lapangan';
+    let payload = formData;
+    if (isGeolistrik) {
+      const ticket = String(formData.get('nomor_tiket') || '').trim();
+      let reportId = '';
+      if (ticket) {
+        try {
+          const detailResponse = await apiClient.get(`/laporan-geolistrik/${encodeURIComponent(ticket)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const detail = detailResponse.data?.data?.data ?? detailResponse.data?.data ?? detailResponse.data;
+          reportId = String(detail?.id ?? detail?.id_laporan_geolistrik ?? detail?.laporan_id_geolistrik ?? detail?.laporan?.id ?? '');
+        } catch {
+          // Detail dengan nomor tiket tidak ditemukan; fallback ke endpoint daftar.
+        }
+      }
+      if (!reportId && ticket) {
+        try {
+          const reportList = await apiClient.get('/laporan-geolistrik', {
+            params: { nomor_tiket: ticket },
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const rows = extractReportRows(reportList.data);
+          const matchingReport = rows.find((report: any) => String(report.nomor_tiket ?? report.no_tiket ?? report.nomor_referensi ?? '') === ticket) ?? rows[0];
+          reportId = String(matchingReport?.id ?? matchingReport?.id_laporan_geolistrik ?? matchingReport?.laporan_id_geolistrik ?? matchingReport?.id_laporan ?? matchingReport?.laporan_id ?? '');
+        } catch (error: any) {
+          console.error('Gagal mencari laporan geolistrik berdasarkan nomor tiket:', error.response?.data || error.message);
+        }
+      }
+      reportId = reportId || String(laporanId || '');
+      if (!reportId) return NextResponse.json({ message: 'ID Masking atau nomor tiket laporan Geolistrik tidak ditemukan.' }, { status: 422 });
+      endpoint = `/laporan-geolistrik/${encodeURIComponent(reportId)}/survei`;
+      payload = new FormData();
+      const tanggalSurvei = formData.get('tanggal_survei');
+      const catatanHasil = formData.get('catatan_hasil');
+      const dokumentasi = formData.get('dokumentasi');
+      if (tanggalSurvei) payload.append('tanggal_survei', String(tanggalSurvei));
+      if (catatanHasil) payload.append('catatan_hasil', String(catatanHasil));
+      if (dokumentasi instanceof File && dokumentasi.size > 0) payload.append('dokumentasi', dokumentasi);
+    }
+
+    const laravelRes = await apiClient.post(endpoint, payload, {
       headers: {
         'Content-Type': 'multipart/form-data',
         'Authorization': `Bearer ${token}`

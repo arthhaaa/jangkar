@@ -64,7 +64,6 @@ export async function GET(req: Request) {
         const key = id == null ? '' : String(id);
         if (key && knownIds.has(key)) return [];
         const coordinates = parseReportCoordinates(report);
-        if (!coordinates) return [];
         return [{ ...report, ...(key ? { id: key } : {}), jenis_laporan: jenis, koordinat: coordinates }];
       });
     };
@@ -76,7 +75,6 @@ export async function GET(req: Request) {
 
     const geolistrikReports = extractReportRows(geolistrikResponse).flatMap((report: any) => {
       const coordinates = parseReportCoordinates(report);
-      if (!coordinates) return [];
       return [{ ...report, jenis_laporan: 'geolistrik', koordinat: coordinates }];
     });
 

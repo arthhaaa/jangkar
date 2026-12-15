@@ -27,7 +27,7 @@ export function collectReportPhotoPaths(value: any): string[] {
 }
 
 export function collectReportPhotos(report: any): string[] {
-  return Array.from(new Set([
+  const paths = [
     report?.fotos,
     report?.photos,
     report?.foto,
@@ -52,7 +52,25 @@ export function collectReportPhotos(report: any): string[] {
     report?.attachments,
     report?.file_path,
     report?.url,
-  ].flatMap(collectReportPhotoPaths)));
+  ].flatMap(collectReportPhotoPaths);
+
+  // Backend kadang mengirim foto yang sama lewat beberapa properti sekaligus
+  // (mis. `foto` dan `foto_url`) dengan bentuk path yang berbeda.
+  const seen = new Set<string>();
+  return paths.filter((path) => {
+    let key = path.trim();
+    try {
+      if (/^https?:\/\//i.test(key)) key = new URL(key).pathname;
+      key = decodeURIComponent(key);
+    } catch { /* Gunakan path asli jika URL tidak valid. */ }
+    key = key.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+    key = key.replace(/^\/?(?:public\/|storage\/app\/public\/|app\/public\/)/i, "");
+    key = key.replace(/^\/?api\/v\d+\/storage\//i, "").replace(/^\/?storage\//i, "");
+    key = key.split(/[?#]/, 1)[0].toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function resolveReportPhotoUrl(value: any, configuredApiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1"): string {
@@ -68,13 +86,16 @@ export function resolveReportPhotoUrl(value: any, configuredApiUrl = process.env
   let normalizedPath = path.replace(/^\/+/, "").replace(/^public\//i, "");
   normalizedPath = normalizedPath.replace(/^storage\/app\/public\//i, "storage/").replace(/^app\/public\//i, "storage/");
   normalizedPath = normalizedPath.replace(/^api(?:\/v\d+)?\/storage\//i, "storage/");
-  if (!normalizedPath.startsWith("storage/")) normalizedPath = `storage/${normalizedPath}`;
+  // Backend feedback documents live under the public dashboard path, outside Laravel's storage symlink.
+  if (!normalizedPath.startsWith("storage/") && !normalizedPath.startsWith("dashboard/peta/feedback/")) normalizedPath = `storage/${normalizedPath}`;
 
   return `${apiOrigin}/${normalizedPath}`;
 }
 
 export function collectSurveyDocumentationUrls(survey: any): string[] {
   const values = [
+    survey?.foto_scan_geolistrik,
+    survey?.foto_scan,
     survey?.dokumentasi_url,
     survey?.url_dokumentasi,
     survey?.dokumentasi_survei_url,

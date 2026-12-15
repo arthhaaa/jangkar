@@ -45,6 +45,7 @@ export default function LaporanPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [addressSuggestions, setAddressSuggestions] = useState<Array<{ label: string; coordinates: [number, number] }>>([]);
   const [isSearchingAddress, setIsSearchingAddress] = useState(false);
   const [addressSearchMessage, setAddressSearchMessage] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export default function LaporanPage() {
   }, [form.dusun, selectedAddress]);
 
   const handleLocationSelect = (lat: number, lng: number, dataWilayah: { id_desa: string; kecamatan: string; desa: string } | null) => {
+    setGpsAccuracy(null);
     if (dataWilayah && dataWilayah.id_desa) {
       setForm((prev) => ({ ...prev, lokasi: [lat, lng], id_desa: dataWilayah.id_desa, kecamatan: dataWilayah.kecamatan }));
       setWilayah({ kecamatan: dataWilayah.kecamatan, desa: dataWilayah.desa });
@@ -163,6 +165,7 @@ export default function LaporanPage() {
       async (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
+        setGpsAccuracy(pos.coords.accuracy);
         setForm((f) => ({ ...f, lokasi: [lat, lng] }));
         
         try {
@@ -183,8 +186,11 @@ export default function LaporanPage() {
              const message = "Lokasi GPS Anda terdeteksi di luar Jember. Silakan geser/klik peta manual."; setErrorMsg(message); showPopupNotification('error', message);
           }
         } catch (error: any) {
-          handleLocationSelect(lat, lng, null);
-          const message = "Gagal mendeteksi wilayah. Pastikan koneksi internet stabil."; setErrorMsg(message); showPopupNotification('error', message);
+          setForm((current) => ({ ...current, lokasi: [lat, lng], id_desa: '', kecamatan: '' }));
+          setWilayah({ kecamatan: 'Belum terdeteksi', desa: 'Pilih titik pada peta', });
+          const message = "Lokasi GPS berhasil didapat, tetapi koordinat belum dapat dicocokkan dengan desa/kecamatan. Coba pilih titik pada peta atau ulangi beberapa saat lagi.";
+          setErrorMsg(message);
+          showPopupNotification('error', message);
         } finally {
           setIsLocating(false);
         }
@@ -315,6 +321,7 @@ export default function LaporanPage() {
               <p style={{ fontSize: "12px", color: "#64748b", marginTop: "4px", margin: 0 }}>
                 {form.lokasi ? `Koordinat: ${form.lokasi[0].toFixed(5)}, ${form.lokasi[1].toFixed(5)}` : "Silakan klik pada peta untuk menandai lokasi."}
               </p>
+              {gpsAccuracy != null && <p style={{ margin: '5px 0 0', color: gpsAccuracy > 100 ? '#b45309' : '#64748b', fontSize: 11 }}>Perkiraan akurasi GPS: ±{Math.round(gpsAccuracy)} m{gpsAccuracy > 100 ? '. Geser/klik pin pada peta untuk memperbaiki titik.' : ''}</p>}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "8px" }}>
               <div>
@@ -347,7 +354,7 @@ export default function LaporanPage() {
                 {isLocating ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />} 
                 {isLocating ? "Mencari..." : "Pusatkan ke Saya"}
               </button>
-              <button type="button" onClick={() => { setForm((f) => ({ ...f, lokasi: null, id_desa: "" })); setWilayah({ kecamatan: "-", desa: "-" }); setErrorMsg(null); }} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", backgroundColor: "#f9fafb", color: "#374151", fontWeight: "bold", fontSize: "13px", padding: "12px", borderRadius: "8px", border: "1px solid #e5e7eb", cursor: "pointer" }}>
+              <button type="button" onClick={() => { setForm((f) => ({ ...f, lokasi: null, id_desa: "" })); setWilayah({ kecamatan: "-", desa: "-" }); setGpsAccuracy(null); setErrorMsg(null); }} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", backgroundColor: "#f9fafb", color: "#374151", fontWeight: "bold", fontSize: "13px", padding: "12px", borderRadius: "8px", border: "1px solid #e5e7eb", cursor: "pointer" }}>
                 <RefreshCw size={16} /> Reset Marker
               </button>
             </div>

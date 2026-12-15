@@ -9,6 +9,7 @@ import { collectReportPhotos, collectSurveyDocumentationUrls, resolveReportPhoto
 import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { showPopupNotification } from "@/lib/popup-notifications";
 import { parseReportCoordinates } from "@/lib/geo-coordinates";
+import { getReportStatusLabel } from "@/lib/report-status-label";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), {
   ssr: false,
@@ -28,12 +29,16 @@ type Petugas = {
 const getStatus = (report: any) => {
   const feedbacks = Array.isArray(report?.feedbacks) ? report.feedbacks : [];
   const latestFeedback = report?.feedback_terakhir ?? report?.latest_feedback ?? report?.feedback ?? feedbacks[0];
-  const directStatus = report?.status_laporan || report?.status_pengaduan || report?.status || report?.status_efektif;
-  const feedbackStatus = latestFeedback?.status_efektif || latestFeedback?.status_laporan || latestFeedback?.status_pengaduan || latestFeedback?.status
-    || (latestFeedback?.jenis_feedback === "diterima"
-      ? latestFeedback?.tahap_feedback === "keputusan_akhir" ? "diterima" : "diterima_awal"
-      : latestFeedback?.jenis_feedback);
-  return String(directStatus || feedbackStatus || "menunggu").toLowerCase();
+  const normalize = (value: any) => String(value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const directStatus = normalize(report?.status_laporan || report?.status_pengaduan || report?.status_efektif || report?.status);
+  const feedbackStatus = normalize(latestFeedback?.status_efektif || latestFeedback?.status_laporan || latestFeedback?.status_pengaduan || latestFeedback?.status);
+  const feedbackType = normalize(latestFeedback?.jenis_feedback || latestFeedback?.feedback_type);
+  const feedbackStage = normalize(latestFeedback?.tahap_feedback || latestFeedback?.tahap);
+
+  if (directStatus === "dalam_survei") return directStatus;
+  if (feedbackType === "diterima" && feedbackStage === "screening_awal") return "diterima_awal";
+  if (feedbackType === "diterima" && feedbackStage === "keputusan_akhir") return feedbackStatus || "diterima";
+  return feedbackStatus || feedbackType || directStatus || "menunggu";
 };
 const isFinalReview = (report: any) => report?.jenis_laporan === "kekeringan" && getStatus(report) === "dalam_survei";
 const placeLabel = (value: any) => typeof value === "string" || typeof value === "number"
@@ -61,16 +66,72 @@ const formatReportInputDate = (report: any) => {
   if (typeof value === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(value)) options.timeStyle = "short";
   return new Intl.DateTimeFormat("id-ID", options).format(parsed) + (options.timeStyle ? " WIB" : "");
 };
-const statusLabel = (report: any) => {
-  const status = getStatus(report);
-  if (status === "dalam_survei") return "Menunggu keputusan akhir";
-  if (status === "diterima_awal") return "Disetujui awal · menunggu survei petugas";
-  if (["diterima", "disetujui", "approved", "sp03", "selesai"].includes(status)) return "Disetujui";
-  if (["ditolak", "rejected", "sp04"].includes(status)) return "Ditolak";
-  if (["diproses", "proses", "sp02"].includes(status)) return "Diproses";
-  return "Menunggu validasi";
-};
+const statusLabel = (report: any) => getReportStatusLabel(getStatus(report));
 const PETUGAS_PER_PAGE = 6;
+
+const getApiRows = (payload: any) => {
+  const candidates = [payload?.data?.data, payload?.data, payload?.survei, payload];
+  return candidates.find(Array.isArray) || [];
+};
+
+const getSurveyReportId = (survey: any) => String(
+  survey?.id_laporan ?? survey?.laporan_id ?? survey?.id_laporan_geolistrik ?? survey?.laporan_id_geolistrik
+    ?? survey?.report_id ?? survey?.laporan?.id ?? "",
+);
+
+const getSurveyReportType = (survey: any, fallbackType: string) => {
+  const type = String(survey?.jenis_survei ?? survey?.jenis_laporan ?? survey?.jenis ?? survey?.tipe ?? survey?.laporan?.jenis_laporan ?? "").toLowerCase();
+  if (type.includes("geo")) return "geolistrik";
+  if (type.includes("drop") || type.includes("air")) return "droping";
+  return fallbackType;
+};
+
+const collectHistoryRows = (value: any): any[] => {
+  if (Array.isArray(value)) return value.flatMap(collectHistoryRows);
+  if (!value || typeof value !== "object") return [];
+  const nested = value.data ?? value.items ?? value.riwayat ?? value.history;
+  return nested && nested !== value ? collectHistoryRows(nested) : [value];
+};
+
+const getAssignmentHistory = (reports: any[]) => reports.flatMap((report) => {
+  const explicitRows = [report.riwayat_penugasan_petugas, report.riwayat_penugasan, report.assignment_history]
+    .flatMap(collectHistoryRows);
+  const feedbackRows = Array.isArray(report.feedbacks) ? report.feedbacks : [];
+  const candidateRows = explicitRows.length ? explicitRows : feedbackRows;
+  const assignedRows = candidateRows.filter((entry: any) => getAssignedPetugasIds(entry).length || getTeamPetugasNames(entry).length);
+  const fallbackRows = assignedRows.length ? assignedRows : (() => {
+    const latest = report.feedback_terakhir ?? report.latest_feedback ?? report.feedback;
+    if (latest && (getAssignedPetugasIds(latest).length || getTeamPetugasNames(latest).length)) return [latest];
+    return getAssignedPetugasIds(report).length || getTeamPetugasNames(report).length ? [report] : [];
+  })();
+
+  return fallbackRows.map((entry: any, index: number) => ({ report, entry, index }));
+});
+
+const getAssignmentDate = (entry: any, report: any) => {
+  const value = entry?.tanggal_pengiriman ?? entry?.waktu_pengiriman ?? entry?.tanggal_penugasan
+    ?? entry?.tanggal_dikirim ?? entry?.waktu_dikirim ?? entry?.assigned_at ?? entry?.created_at
+    ?? entry?.tanggal_feedback ?? entry?.updated_at ?? report?.updated_at ?? report?.created_at;
+  if (!value) return "Waktu penugasan tidak tersedia";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : `${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(date)} WIB`;
+};
+
+const getAssignmentDocument = (entry: any) => {
+  const roots = [entry, entry?.feedback_terakhir, entry?.latest_feedback, entry?.feedback].filter(Boolean);
+  const direct = roots.flatMap((root) => [root.surat_tugas_url, root.url_surat_tugas, root.file_surat_tugas, root.surat_tugas, root.lampiran, root.attachments]);
+  const getPath = (value: any) => value?.url_file ?? value?.file_url ?? value?.url ?? value?.file_path ?? value?.path ?? value?.nama_file;
+  for (const value of direct) {
+    if (typeof value === "string" && value.trim()) return value;
+    if (Array.isArray(value)) {
+      const first = value.find((item) => typeof item === "string" && item.trim()) ?? value.find((item) => getPath(item));
+      if (typeof first === "string") return first;
+      if (first) return getPath(first);
+    }
+    if (value && typeof value === "object" && getPath(value)) return getPath(value);
+  }
+  return "";
+};
 
 function Info({ label, value }: { label: string; value: string }) {
   return <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: 10, background: "#f8fafc" }}><div style={{ marginBottom: 4, color: "#64748b", fontSize: 11 }}>{label}</div><div style={{ color: "#0f172a", fontSize: 13, fontWeight: 650, overflowWrap: "anywhere" }}>{value}</div></div>;
@@ -80,10 +141,12 @@ export default function AdminLaporanPage() {
   const [laporanList, setLaporanList] = useState<any[]>([]);
   const [petugasList, setPetugasList] = useState<Petugas[]>([]);
   const [selectedLaporan, setSelectedLaporan] = useState<any | null>(null);
+  const [selectedAssignmentEntry, setSelectedAssignmentEntry] = useState<any | null>(null);
   const [targetLocation, setTargetLocation] = useState<[number, number] | null>(null);
   const [selectedPetugas, setSelectedPetugas] = useState<string[]>([]);
   const [searchPetugas, setSearchPetugas] = useState("");
   const [pesanFeedback, setPesanFeedback] = useState("");
+  const [volumeKirim, setVolumeKirim] = useState(0);
   const [fileSurat, setFileSurat] = useState<File | null>(null);
   const [suratPreviewUrl, setSuratPreviewUrl] = useState("");
   const [petugasPage, setPetugasPage] = useState(0);
@@ -95,7 +158,7 @@ export default function AdminLaporanPage() {
   const notificationContainerRef = useRef<HTMLDivElement>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notificationTypeFilter, setNotificationTypeFilter] = useState("semua");
-  const [notificationStatusFilter, setNotificationStatusFilter] = useState<"baru" | "tervalidasi">("baru");
+  const [notificationStatusFilter, setNotificationStatusFilter] = useState<"baru" | "tervalidasi" | "penugasan">("baru");
   const [dismissedNotificationKeys, setDismissedNotificationKeys] = useState<string[]>([]);
   const [surveyPhotoIndexes, setSurveyPhotoIndexes] = useState<Record<string, number>>({});
 
@@ -109,12 +172,16 @@ export default function AdminLaporanPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [reportsResponse, staffResponse] = await Promise.all([
+      const [reportsResponse, staffResponse, fieldSurveyResponse, geolistrikSurveyResponse] = await Promise.all([
         fetch("/api/admin-laporan", { cache: "no-store" }),
         fetch("/api/users?role=ptg", { cache: "no-store" }),
+        fetch("/api/admin-survei-lapangan", { cache: "no-store" }).catch(() => null),
+        fetch("/api/admin-survei-geolistrik", { cache: "no-store" }).catch(() => null),
       ]);
-      const [reportData, staffData] = await Promise.all([
+      const [reportData, staffData, fieldSurveyData, geolistrikSurveyData] = await Promise.all([
         reportsResponse.json(), staffResponse.json(),
+        fieldSurveyResponse?.ok ? fieldSurveyResponse.json().catch(() => null) : null,
+        geolistrikSurveyResponse?.ok ? geolistrikSurveyResponse.json().catch(() => null) : null,
       ]);
       if (!reportsResponse.ok) throw new Error(reportData?.message || "Gagal mengambil data laporan.");
 
@@ -124,14 +191,36 @@ export default function AdminLaporanPage() {
         return reports.map((report: any) => {
           const coordinates = parseReportCoordinates(report);
           return { ...report, id: report.id ?? report.id_laporan ?? report.laporan_id, jenis_laporan: jenis, koordinat: coordinates };
-        }).filter((report: any) => report.koordinat);
+        });
       };
 
-      setLaporanList([
+      const reports = [
         ...mapData(reportData.kekeringan, "kekeringan"),
         ...mapData(reportData.droping, "droping"),
         ...mapData(reportData.geolistrik, "geolistrik"),
-      ]);
+      ];
+      const surveyByReport = new Map<string, any[]>();
+      [
+        ...getApiRows(fieldSurveyData).map((survey: any) => ({ survey, fallbackType: "kekeringan" })),
+        ...getApiRows(geolistrikSurveyData).map((survey: any) => ({ survey, fallbackType: "geolistrik" })),
+      ].forEach(({ survey, fallbackType }) => {
+        const id = getSurveyReportId(survey);
+        if (!id) return;
+        const type = getSurveyReportType(survey, fallbackType);
+        const key = `${type}:${id}`;
+        surveyByReport.set(key, [...(surveyByReport.get(key) || []), survey]);
+      });
+      setLaporanList(reports.map((report) => {
+        const existing = report.survei_lapangan ?? report.surveiLapangan;
+        const currentSurveys = Array.isArray(existing) ? existing : existing ? [existing] : [];
+        const reportId = String(report.id ?? report.id_laporan ?? report.laporan_id ?? "");
+        const fetchedSurveys = surveyByReport.get(`${report.jenis_laporan}:${reportId}`) || [];
+        const surveys = new Map<string, any>();
+        [...currentSurveys, ...fetchedSurveys].forEach((survey: any, index) => {
+          surveys.set(String(survey.id ?? `${survey.tanggal_survei ?? ""}:${index}`), survey);
+        });
+        return { ...report, survei_lapangan: Array.from(surveys.values()) };
+      }));
       const users = Array.isArray(staffData?.data) ? staffData.data : [];
       setPetugasList(users.filter((user: Petugas) => (user.id_role === "ptg" || user.role === "petugas") && user.is_active !== false));
       setErrorMsg(staffResponse.ok ? null : staffData?.message || "Titik laporan dimuat, tetapi daftar petugas gagal diambil.");
@@ -154,7 +243,16 @@ export default function AdminLaporanPage() {
   }, [notificationOpen]);
 
   const pendingCount = useMemo(() => laporanList.filter(isPending).length, [laporanList]);
+  const assignmentHistory = useMemo(() => getAssignmentHistory(laporanList).sort((first, second) => {
+    const firstDate = new Date(first.entry.created_at || first.entry.tanggal_penugasan || first.entry.assigned_at || first.report.updated_at || 0).getTime();
+    const secondDate = new Date(second.entry.created_at || second.entry.tanggal_penugasan || second.entry.assigned_at || second.report.updated_at || 0).getTime();
+    return secondDate - firstDate;
+  }), [laporanList]);
+  const notificationAssignments = useMemo(() => assignmentHistory.filter(({ report }) =>
+    notificationTypeFilter === "semua" || report.jenis_laporan === notificationTypeFilter,
+  ), [assignmentHistory, notificationTypeFilter]);
   const notificationReports = useMemo(() => laporanList.filter((report) => {
+    if (notificationStatusFilter === "penugasan") return false;
     const statusMatches = notificationStatusFilter === "baru" ? isPending(report) : !isPending(report);
     const key = `${report.jenis_laporan}:${report.id}`;
     return statusMatches && !dismissedNotificationKeys.includes(key)
@@ -189,12 +287,32 @@ export default function AdminLaporanPage() {
   const getFotoUrl = (url?: string) => resolveReportPhotoUrl(url);
 
   const selectedReportPhotos = selectedLaporan ? collectReportPhotos(selectedLaporan) : [];
-  const selectedSurveyResults = (selectedLaporan?.survei_lapangan || selectedLaporan?.surveiLapangan || [])
+  const selectedAssignmentNames = selectedAssignmentEntry
+    ? getTeamPetugasNames(selectedAssignmentEntry).length
+      ? getTeamPetugasNames(selectedAssignmentEntry)
+      : getAssignedPetugasIds(selectedAssignmentEntry).map((id) => {
+        const person = petugasList.find((item) => String(item.id) === id);
+        return person?.nama_panjang || person?.nama || id;
+      })
+    : [];
+  const selectedAssignmentDocument = selectedAssignmentEntry
+    ? getAssignmentDocument(selectedAssignmentEntry) || getAssignmentDocument(selectedLaporan)
+    : "";
+  const selectedAssignmentDocumentUrl = selectedAssignmentDocument ? resolveReportPhotoUrl(selectedAssignmentDocument) : "";
+  const selectedAssignmentIsPdf = /\.pdf(?:[?#]|$)/i.test(selectedAssignmentDocumentUrl);
+  const selectedAssignmentIsImage = /\.(?:png|jpe?g|gif|webp)(?:[?#]|$)/i.test(selectedAssignmentDocumentUrl);
+  const surveySource = selectedLaporan?.survei_lapangan ?? selectedLaporan?.surveiLapangan
+    ?? selectedLaporan?.surveis ?? selectedLaporan?.latest_survei ?? selectedLaporan?.latestSurvei;
+  const directSurveyResult = [selectedLaporan, selectedAssignmentEntry].find((record) =>
+    record && (record.hasil_survei || record.hasil || record.catatan_petugas || record.rekomendasi || record.kondisi_kekeringan),
+  );
+  const selectedSurveyResults = (Array.isArray(surveySource) ? surveySource : surveySource ? [surveySource] : directSurveyResult ? [directSurveyResult] : [])
     .slice()
     .sort((a: any, b: any) => new Date(b.created_at || b.tanggal_survei || 0).getTime() - new Date(a.created_at || a.tanggal_survei || 0).getTime());
 
-  const openReport = (report: any) => {
+  const openReport = (report: any, assignmentEntry: any | null = null) => {
     setNotificationOpen(false);
+    setSelectedAssignmentEntry(assignmentEntry);
     const coordinates = report?.koordinat;
     if (Array.isArray(coordinates) && coordinates.length >= 2) {
       const latitude = Number(coordinates[1]);
@@ -207,6 +325,7 @@ export default function AdminLaporanPage() {
     setSelectedPetugas([]);
     setPetugasPage(0);
     setPesanFeedback("");
+    setVolumeKirim(Number(report?.volume_air || 0));
     setFileSurat(null);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -243,6 +362,10 @@ export default function AdminLaporanPage() {
       setErrorMsg("Unggah surat tugas sebelum menyetujui laporan.");
       return;
     }
+    if (perluPenugasan && selectedLaporan.jenis_laporan === "droping" && (!Number.isSafeInteger(volumeKirim) || volumeKirim <= 0)) {
+      setErrorMsg("Masukkan volume air yang akan dikirim dalam liter, lebih dari 0.");
+      return;
+    }
     if (decision === "ditolak" && !pesanFeedback.trim()) {
       setErrorMsg("Tuliskan alasan penolakan terlebih dahulu.");
       return;
@@ -258,6 +381,7 @@ export default function AdminLaporanPage() {
       formData.append("jenis_feedback", decision);
       formData.append("tahap_feedback", tahapFeedback);
       formData.append("pesan_feedback", pesanFeedback.trim() || (tahapFeedback === "keputusan_akhir" ? "Hasil survei telah diperiksa dan disetujui admin." : "Laporan lolos validasi awal dan petugas ditugaskan."));
+      if (perluPenugasan && selectedLaporan.jenis_laporan === "droping") formData.append("volume_air", String(volumeKirim));
       if (perluPenugasan && fileSurat) formData.append("surat_tugas", fileSurat);
       if (perluPenugasan) formData.append("petugas_ids", JSON.stringify(selectedPetugas));
 
@@ -286,7 +410,7 @@ export default function AdminLaporanPage() {
 
   return (
     <div style={{ position: "relative", height: "100vh", minHeight: 600, overflow: "hidden", background: "#f1f5f9" }}>
-      <PetaInteraktif role="admin" targetLocation={targetLocation} showTargetMarker={false} laporanList={laporanList} onMarkerClick={openReport} isModeLapor={false} />
+      <PetaInteraktif role="admin" targetLocation={targetLocation} showTargetMarker={false} laporanList={laporanList.filter((report) => report.koordinat)} onMarkerClick={openReport} isModeLapor={false} />
 
       <div ref={notificationContainerRef} style={{ position: "absolute", zIndex: 1200, top: 96, left: 16 }}>
         <button type="button" aria-label={`${pendingCount} laporan menunggu validasi`} aria-expanded={notificationOpen} onClick={() => setNotificationOpen((open) => !open)} style={{ position: "relative", display: "grid", placeItems: "center", width: 48, height: 48, border: "1px solid #e2e8f0", borderRadius: 15, background: "white", color: "#334155", boxShadow: "0 8px 24px #0f172a25", cursor: "pointer" }}>
@@ -296,17 +420,40 @@ export default function AdminLaporanPage() {
 
         {notificationOpen && <section aria-label="Daftar laporan masuk" style={{ position: "absolute", top: 58, left: 0, width: "min(370px, calc(100vw - 32px))", maxHeight: "min(66vh, 560px)", display: "flex", flexDirection: "column", overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 15, background: "white", boxShadow: "0 16px 40px #0f172a30" }}>
           <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px", borderBottom: "1px solid #e2e8f0" }}>
-            <div><strong style={{ color: "#0f172a", fontSize: 14 }}>Notifikasi laporan</strong><div style={{ marginTop: 3, color: "#64748b", fontSize: 11 }}>{notificationStatusFilter === "baru" ? `${pendingCount} laporan baru` : `${laporanList.length - pendingCount} sudah divalidasi`}</div></div>
+            <div><strong style={{ color: "#0f172a", fontSize: 14 }}>Notifikasi admin</strong><div style={{ marginTop: 3, color: "#64748b", fontSize: 11 }}>{notificationStatusFilter === "baru" ? `${pendingCount} laporan baru` : notificationStatusFilter === "tervalidasi" ? `${laporanList.length - pendingCount} sudah divalidasi` : `${notificationAssignments.length} riwayat penugasan`}</div></div>
             <button type="button" aria-label="Tutup notifikasi" onClick={() => setNotificationOpen(false)} style={{ display: "grid", placeItems: "center", width: 30, height: 30, border: 0, borderRadius: 8, background: "#f1f5f9", color: "#475569", cursor: "pointer" }}><X size={17} /></button>
           </header>
           <div style={{ display: "flex", flexShrink: 0, gap: 6, padding: "10px 10px 4px" }}>
-            {[{ id: "baru" as const, label: `Baru (${pendingCount})` }, { id: "tervalidasi" as const, label: `Tervalidasi (${laporanList.length - pendingCount})` }].map((filter) => <button key={filter.id} type="button" onClick={() => setNotificationStatusFilter(filter.id)} style={{ flex: 1, minHeight: 32, padding: "6px 8px", border: `1px solid ${notificationStatusFilter === filter.id ? "#b91c1c" : "#e2e8f0"}`, borderRadius: 8, background: notificationStatusFilter === filter.id ? "#b91c1c" : "#fff", color: notificationStatusFilter === filter.id ? "#fff" : "#64748b", fontSize: 11, fontWeight: 750, lineHeight: 1.2, cursor: "pointer" }}>{filter.label}</button>)}
+            {[{ id: "baru" as const, label: `Baru (${pendingCount})` }, { id: "tervalidasi" as const, label: `Tervalidasi (${laporanList.length - pendingCount})` }, { id: "penugasan" as const, label: `Riwayat tugas (${assignmentHistory.length})` }].map((filter) => <button key={filter.id} type="button" onClick={() => setNotificationStatusFilter(filter.id)} style={{ flex: 1, minWidth: 0, minHeight: 32, padding: "6px 6px", border: `1px solid ${notificationStatusFilter === filter.id ? "#b91c1c" : "#e2e8f0"}`, borderRadius: 8, background: notificationStatusFilter === filter.id ? "#b91c1c" : "#fff", color: notificationStatusFilter === filter.id ? "#fff" : "#64748b", fontSize: 10, fontWeight: 750, lineHeight: 1.2, cursor: "pointer" }}>{filter.label}</button>)}
           </div>
           <div style={{ display: "flex", flexShrink: 0, gap: 6, overflowX: "auto", overflowY: "hidden", padding: "8px 10px 10px", scrollbarWidth: "none" }}>
             {[{ id: "semua", label: "Semua" }, { id: "kekeringan", label: "Kekeringan" }, { id: "droping", label: "Dropping" }, { id: "geolistrik", label: "Geolistrik" }].map((filter) => <button key={filter.id} type="button" onClick={() => setNotificationTypeFilter(filter.id)} style={{ flexShrink: 0, minHeight: 28, padding: "5px 10px", border: `1px solid ${notificationTypeFilter === filter.id ? "#b91c1c" : "#e2e8f0"}`, borderRadius: 999, background: notificationTypeFilter === filter.id ? "#b91c1c" : "white", color: notificationTypeFilter === filter.id ? "white" : "#475569", fontSize: 10, fontWeight: 750, lineHeight: 1.2, cursor: "pointer" }}>{filter.label}</button>)}
           </div>
           <div style={{ overflowY: "auto", padding: 8 }}>
-            {notificationReports.length ? notificationReports.map((report, index) => {
+            {notificationStatusFilter === "penugasan" ? notificationAssignments.length ? notificationAssignments.map(({ report, entry }, index) => {
+              const names = getTeamPetugasNames(entry);
+              const ids = getAssignedPetugasIds(entry);
+              const staffNames = names.length ? names : ids.map((id) => {
+                const person = petugasList.find((item) => String(item.id) === id);
+                return person?.nama_panjang || person?.nama || id;
+              });
+              const ticket = report.nomor_tiket || report.no_tiket || report.id || "-";
+              const jenis = report.jenis_laporan === "droping" ? "Dropping air" : report.jenis_laporan === "geolistrik" ? "Geolistrik" : "Kekeringan";
+              const sender = entry.admin?.nama_panjang || entry.admin?.nama || entry.nama_admin || entry.dikirim_oleh?.nama_panjang || entry.dikirim_oleh?.nama;
+              const documentUrl = getAssignmentDocument(entry);
+              const documentHref = documentUrl ? resolveReportPhotoUrl(documentUrl) : "";
+              return <article key={`${report.jenis_laporan}-${ticket}-${entry.id || index}`} style={{ padding: "10px 9px", borderBottom: "1px solid #f1f5f9" }}>
+                <button type="button" onClick={() => openReport(report, entry)} style={{ display: "block", width: "100%", padding: 0, border: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: "pointer" }}>
+                  <strong style={{ display: "block", color: "#0f172a", fontSize: 12 }}>{report.alamat_lokasi?.split(",")[0] || placeLabel(report.nama_desa || report.desa) || "Lokasi laporan"}</strong>
+                  <span style={{ display: "block", marginTop: 4, color: "#64748b", fontSize: 11 }}>Tiket {ticket} · {jenis}</span>
+                  <span style={{ display: "block", marginTop: 5, color: "#0f766e", fontSize: 11 }}>Petugas: {staffNames.join(", ") || "Nama petugas belum tercatat"}</span>
+                  {sender && <span style={{ display: "block", marginTop: 3, color: "#64748b", fontSize: 10 }}>Diproses oleh: {sender}</span>}
+                  <span style={{ display: "block", marginTop: 3, color: "#94a3b8", fontSize: 10 }}>{getAssignmentDate(entry, report)}</span>
+                  {entry.pesan_feedback && <span style={{ display: "block", marginTop: 5, color: "#475569", fontSize: 11, lineHeight: 1.45 }}>Catatan: {entry.pesan_feedback}</span>}
+                </button>
+                {documentHref && <a href={documentHref} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} style={{ display: "inline-flex", marginTop: 6, color: "#b91c1c", fontSize: 11, fontWeight: 700, textDecoration: "none" }}>Lihat surat tugas</a>}
+              </article>;
+            }) : <div style={{ padding: "24px 12px", color: "#64748b", fontSize: 12, textAlign: "center" }}>Belum ada riwayat penugasan pada data laporan.</div> : notificationReports.length ? notificationReports.map((report, index) => {
               const validated = !isPending(report);
               const jenis = report.jenis_laporan === "droping" ? "Dropping air" : report.jenis_laporan === "geolistrik" ? "Geolistrik" : "Kekeringan";
               return <div key={`${report.jenis_laporan}-${report.id}`} style={{ display: "flex", alignItems: "stretch", gap: 5, padding: 4, borderBottom: "1px solid #f1f5f9" }}>
@@ -333,12 +480,12 @@ export default function AdminLaporanPage() {
         <aside className="admin-report-modal" style={{ display: "flex", flexDirection: "column", width: "min(1040px, calc(100vw - 32px))", height: "min(88vh, 900px)", overflow: "hidden", border: "1px solid #e2e8f0", borderRadius: 18, background: "white", boxShadow: "0 24px 70px #0f172a55" }}>
           <header style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "18px 20px", borderBottom: "1px solid #e2e8f0" }}>
             <div>
-              <div style={{ color: "#64748b", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>Detail & validasi</div>
+              <div style={{ color: "#64748b", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>{selectedAssignmentEntry ? "Riwayat pengajuan & penugasan" : "Detail & validasi"}</div>
               <h2 style={{ margin: "5px 0 0", color: "#0f172a", fontSize: 20 }}>{selectedLaporan.alamat_lokasi?.split(",")[0] || "Lokasi laporan"}</h2>
               <div style={{ marginTop: 4, color: "#64748b", fontSize: 12 }}>Nomor Tiket: {selectedLaporan.nomor_tiket || selectedLaporan.no_tiket || `#${selectedLaporan.id || "-"}`}</div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ padding: "6px 9px", borderRadius: 999, background: isPending(selectedLaporan) ? "#fff7ed" : getStatus(selectedLaporan).includes("tolak") || getStatus(selectedLaporan) === "sp04" ? "#fef2f2" : "#ecfdf5", color: isPending(selectedLaporan) ? "#c2410c" : getStatus(selectedLaporan).includes("tolak") || getStatus(selectedLaporan) === "sp04" ? "#b91c1c" : "#047857", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>{statusLabel(selectedLaporan)}</span>
+              <span style={{ padding: "6px 9px", borderRadius: 999, background: selectedAssignmentEntry ? "#ecfdf5" : isPending(selectedLaporan) ? "#fff7ed" : getStatus(selectedLaporan).includes("tolak") || getStatus(selectedLaporan) === "sp04" ? "#fef2f2" : "#ecfdf5", color: selectedAssignmentEntry ? "#047857" : isPending(selectedLaporan) ? "#c2410c" : getStatus(selectedLaporan).includes("tolak") || getStatus(selectedLaporan) === "sp04" ? "#b91c1c" : "#047857", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>{selectedAssignmentEntry ? String(selectedAssignmentEntry.jenis_feedback || selectedAssignmentEntry.status_efektif || selectedAssignmentEntry.status || "Ditugaskan").replaceAll("_", " ") : statusLabel(selectedLaporan)}</span>
               <button type="button" aria-label="Tutup detail laporan" title="Tutup detail" onClick={() => setSelectedLaporan(null)} style={{ display: "grid", placeItems: "center", width: 34, height: 34, flexShrink: 0, border: "1px solid #fecaca", borderRadius: 9, background: "#fee2e2", color: "#b91c1c", cursor: "pointer" }}><X size={19} /></button>
             </div>
           </header>
@@ -358,6 +505,7 @@ export default function AdminLaporanPage() {
               <Info label="Kecamatan" value={getDistrictName(selectedLaporan)} />
               <Info label="Jenis laporan" value={selectedLaporan.jenis_laporan === "droping" ? "Dropping air" : selectedLaporan.jenis_laporan === "geolistrik" ? "Geolistrik" : "Kekeringan"} />
               <Info label="Tanggal laporan" value={formatReportInputDate(selectedLaporan)} />
+              {selectedLaporan.volume_air != null && <Info label="Volume yang dimohon" value={`${Number(selectedLaporan.volume_air).toLocaleString("id-ID")} liter`} />}
             </div>
             <section style={{ marginBottom: 16 }}>
               <div style={fieldLabel}>Alamat</div>
@@ -369,7 +517,46 @@ export default function AdminLaporanPage() {
             </section>
             </div>
             <div>
-            {isPending(selectedLaporan) ? (
+            {selectedAssignmentEntry ? (
+              <>
+                <section style={{ marginBottom: 14, padding: 13, border: "1px solid #e2e8f0", borderRadius: 12, background: "#f8fafc" }}>
+                  <div style={{ marginBottom: 9, color: "#0f172a", fontSize: 14, fontWeight: 750 }}>Data penugasan</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <Info label="Petugas yang ditugaskan" value={selectedAssignmentNames.join(", ") || assignedPetugasNames.join(", ") || "Nama petugas tidak tersedia"} />
+                    <Info label="Waktu penugasan" value={getAssignmentDate(selectedAssignmentEntry, selectedLaporan)} />
+                  </div>
+                  {(selectedAssignmentEntry.pesan_feedback || selectedAssignmentEntry.catatan || selectedAssignmentEntry.instruksi) && <p style={{ margin: "10px 0 0", color: "#475569", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}><strong>Catatan/instruksi:</strong> {selectedAssignmentEntry.pesan_feedback || selectedAssignmentEntry.catatan || selectedAssignmentEntry.instruksi}</p>}
+                  {(selectedAssignmentEntry.admin?.nama_panjang || selectedAssignmentEntry.admin?.nama || selectedAssignmentEntry.nama_admin) && <p style={{ margin: "7px 0 0", color: "#64748b", fontSize: 11 }}>Diproses oleh {selectedAssignmentEntry.admin?.nama_panjang || selectedAssignmentEntry.admin?.nama || selectedAssignmentEntry.nama_admin}</p>}
+                </section>
+
+                <section style={{ marginBottom: 14, padding: 13, border: "1px solid #e2e8f0", borderRadius: 12, background: "white" }}>
+                  <div style={{ marginBottom: 9, color: "#0f172a", fontSize: 14, fontWeight: 750 }}>Surat tugas</div>
+                  {selectedAssignmentDocumentUrl ? <>
+                    <a href={selectedAssignmentDocumentUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", marginBottom: 9, color: "#b91c1c", fontSize: 12, fontWeight: 700 }}>Buka/unduh surat tugas</a>
+                    {selectedAssignmentIsPdf && <iframe src={selectedAssignmentDocumentUrl} title="Pratinjau surat tugas" style={{ display: "block", width: "100%", height: 270, border: "1px solid #e2e8f0", borderRadius: 8, background: "white" }} />}
+                    {selectedAssignmentIsImage && <img src={selectedAssignmentDocumentUrl} alt="Surat tugas" style={{ display: "block", width: "100%", maxHeight: 300, objectFit: "contain", border: "1px solid #e2e8f0", borderRadius: 8, background: "#f8fafc" }} />}
+                  </> : <div style={{ color: "#64748b", fontSize: 12 }}>Lampiran surat tugas tidak tersedia pada catatan penugasan ini.</div>}
+                </section>
+
+                <section style={{ marginBottom: 14, padding: 13, border: "1px solid #bae6fd", borderRadius: 12, background: "#f0f9ff" }}>
+                  <div style={{ marginBottom: 9, color: "#0c4a6e", fontSize: 14, fontWeight: 750 }}>Hasil petugas</div>
+                  {selectedSurveyResults.length ? selectedSurveyResults.map((survey: any, surveyIndex: number) => {
+                    const documentation = collectSurveyDocumentationUrls(survey);
+                    return <article key={survey.id ?? `${survey.tanggal_survei}-${surveyIndex}`} style={{ marginTop: 9, padding: 11, border: "1px solid #e0f2fe", borderRadius: 10, background: "white" }}>
+                      <div style={{ color: "#64748b", fontSize: 11 }}>{survey.tanggal_survei ? new Date(survey.tanggal_survei).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" }) : "Tanggal survei tidak tersedia"}</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }}>{(getTeamPetugasNames(survey).length ? getTeamPetugasNames(survey) : [survey.nama_petugas || "Petugas lapangan"]).map((name, index) => <span key={`${name}-${index}`} style={{ padding: "3px 8px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 10, fontWeight: 700 }}>{name}</span>)}</div>
+                      {(survey.kondisi_temuan_lapangan || survey.kondisi_kekeringan) && <div style={{ marginTop: 7, color: "#0f172a", fontSize: 12, fontWeight: 700 }}>Kondisi / temuan lapangan: {survey.kondisi_temuan_lapangan || survey.kondisi_kekeringan}</div>}
+                      {(survey.hasil_geolistrik || survey.penjelasan_hasil_geolistrik) && <p style={{ margin: "6px 0 0", color: "#334155", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}><strong>Penjelasan hasil geolistrik:</strong> {survey.hasil_geolistrik || survey.penjelasan_hasil_geolistrik}</p>}
+                      <p style={{ margin: "6px 0 0", color: "#334155", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}><strong>Catatan hasil survei:</strong> {survey.catatan_hasil_survei || survey.hasil_survei || survey.hasil || survey.catatan_petugas || "Petugas belum mengisi catatan hasil survei."}</p>
+                      {selectedLaporan.jenis_laporan !== "geolistrik" && survey.rekomendasi && <p style={{ margin: "6px 0 0", color: "#475569", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}><strong>Rekomendasi:</strong> {survey.rekomendasi}</p>}
+                      {documentation.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 7, marginTop: 9 }}>{documentation.map((url, index) => <a key={`${url}-${index}`} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Dokumentasi hasil petugas ${index + 1}`} style={{ display: "block", width: "100%", height: 105, objectFit: "cover", borderRadius: 7, background: "#f1f5f9" }} /></a>)}</div>}
+                    </article>;
+                  }) : <div style={{ color: "#64748b", fontSize: 12 }}>Belum ada hasil survei petugas pada laporan ini.</div>}
+                </section>
+
+                <Link href={`/dashboard/admin/rekap-survey/lapangan?jenis=${encodeURIComponent(selectedLaporan.jenis_laporan === "droping" ? "droping" : selectedLaporan.jenis_laporan === "geolistrik" ? "geolistrik" : "kekeringan")}&laporan_id=${encodeURIComponent(String(selectedLaporan.id ?? selectedLaporan.id_laporan ?? ""))}`} style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12, padding: 10, borderRadius: 9, background: "#2563eb", color: "white", textDecoration: "none", fontSize: 12, fontWeight: 700 }}><ClipboardList size={16} /> Buka seluruh riwayat hasil survei</Link>
+              </>
+            ) : isPending(selectedLaporan) ? (
               <>
                 {isFinalReview(selectedLaporan) ? (
                   <section style={{ marginBottom: 16, padding: 13, border: "1px solid #bae6fd", borderRadius: 12, background: "#f0f9ff" }}>
@@ -425,6 +612,14 @@ export default function AdminLaporanPage() {
                 </section>
                 )}
 
+                {!isFinalReview(selectedLaporan) && isPending(selectedLaporan) && selectedLaporan.jenis_laporan === "droping" && (
+                  <section style={{ marginBottom: 14 }}>
+                    <label htmlFor="volume-dropping-validasi" style={{ ...fieldLabel, display: "block", marginBottom: 6 }}>Volume air yang akan dikirim (liter)</label>
+                    <input id="volume-dropping-validasi" type="text" inputMode="numeric" value={Number(volumeKirim || 0).toLocaleString("id-ID")} onChange={(event) => { setVolumeKirim(Number(event.target.value.replace(/\D/g, ""))); setErrorMsg(null); }} style={inputStyle} />
+                    <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 11 }}>Masukkan volume sesuai kapasitas armada/perusahaan. Nilai ini dikirim sebagai jumlah air untuk warga dan menjadi acuan petugas.</p>
+                  </section>
+                )}
+
                 <section style={{ marginBottom: 14 }}>
                   <label htmlFor="catatan-validasi" style={{ ...fieldLabel, display: "block", marginBottom: 6 }}>{isFinalReview(selectedLaporan) ? "Catatan untuk pelapor / alasan penolakan hasil" : "Instruksi untuk petugas / alasan penolakan"}</label>
                   <textarea id="catatan-validasi" value={pesanFeedback} onChange={(event) => setPesanFeedback(event.target.value)} rows={3} placeholder={isFinalReview(selectedLaporan) ? "Catatan ini akan terlihat setelah keputusan akhir; alasan wajib diisi jika hasil ditolak." : "Contoh: lakukan pengecekan kondisi sumber air di lokasi"} style={{ ...inputStyle, resize: "vertical" }} />
@@ -456,6 +651,19 @@ export default function AdminLaporanPage() {
                 <strong style={{ fontSize: 14 }}>{statusLabel(selectedLaporan)}</strong>
                 {selectedLaporan.feedback?.pesan_feedback && <p style={{ margin: "7px 0 0", fontSize: 12, lineHeight: 1.5 }}>{selectedLaporan.feedback.pesan_feedback}</p>}
                 {assignedPetugasNames.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 9 }} aria-label="Tim petugas yang ditugaskan">{assignedPetugasNames.map((name, index) => <span key={`${name}-${index}`} style={{ padding: "4px 9px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 11, fontWeight: 700 }}>{name}</span>)}</div>}
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid #bbf7d0" }}>
+                  <strong style={{ display: "block", marginBottom: 8, fontSize: 13 }}>Hasil petugas</strong>
+                  {selectedSurveyResults.length ? selectedSurveyResults.map((survey: any, index: number) => {
+                    const documents = collectSurveyDocumentationUrls(survey);
+                    return <article key={survey.id ?? `${survey.tanggal_survei}-${index}`} style={{ marginTop: 8, padding: 10, borderRadius: 9, background: "#fff", border: "1px solid #dbeafe" }}>
+                      <div style={{ color: "#64748b", fontSize: 11 }}>{survey.tanggal_survei ? new Date(survey.tanggal_survei).toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" }) : "Tanggal survei tidak tersedia"}</div>
+                      {(survey.kondisi_kekeringan || survey.kondisi_droping || survey.kondisi || survey.status) && <div style={{ marginTop: 6, color: "#0f172a", fontSize: 12, fontWeight: 700 }}>Kondisi: {survey.kondisi_kekeringan || survey.kondisi_droping || survey.kondisi || survey.status}</div>}
+                      <p style={{ margin: "6px 0 0", color: "#334155", fontSize: 12, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{survey.hasil_survei || survey.hasil || survey.deskripsi || survey.catatan_petugas || "Petugas belum mengisi ringkasan hasil."}</p>
+                      {survey.rekomendasi && <p style={{ margin: "6px 0 0", color: "#475569", fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap" }}><strong>Rekomendasi:</strong> {survey.rekomendasi}</p>}
+                      {documents.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(80px, 1fr))", gap: 6, marginTop: 8 }}>{documents.map((url, documentIndex) => <a key={`${url}-${documentIndex}`} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Dokumentasi hasil survei ${documentIndex + 1}`} style={{ display: "block", width: "100%", height: 78, objectFit: "cover", borderRadius: 6, background: "#f1f5f9" }} /></a>)}</div>}
+                    </article>;
+                  }) : <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 12 }}>Hasil survei petugas belum tersedia untuk laporan ini.</p>}
+                </div>
                 <Link href={`/dashboard/admin/rekap-survey/lapangan?jenis=${encodeURIComponent(selectedLaporan.jenis_laporan === "droping" ? "droping" : selectedLaporan.jenis_laporan === "geolistrik" ? "geolistrik" : "kekeringan")}&laporan_id=${encodeURIComponent(String(selectedLaporan.id ?? selectedLaporan.id_laporan ?? ""))}`} style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 12, padding: 10, borderRadius: 9, background: "#2563eb", color: "white", textDecoration: "none", fontSize: 12, fontWeight: 700 }}><ClipboardList size={16} /> Lihat hasil survei titik ini</Link>
               </div>
             )}
