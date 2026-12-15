@@ -421,6 +421,7 @@ export default function DashboardLayout({
           alignItems: 'center',
           
           background: 'transparent',
+          borderBottom: 'none',
           backdropFilter: 'none',
           WebkitBackdropFilter: 'none',
           boxShadow: 'none',

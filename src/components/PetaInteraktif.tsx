@@ -295,6 +295,7 @@ export default function PetaInteraktif({
     kekeringan: false, droping: false, mataAir: false, embung: false,
   })
   const [indicatorUnavailable, setIndicatorUnavailable] = useState<string[]>([])
+  const [indicatorsLoaded, setIndicatorsLoaded] = useState(false)
 
   const [showKabupaten, setShowKabupaten] = useState(true)
   const [showKecamatan, setShowKecamatan] = useState(false)
@@ -428,18 +429,21 @@ export default function PetaInteraktif({
       .catch(() => setGeoDesa(null))
   }, [hideLayerPanel, showDesa, geoDesa])
 
-  // Layer tambahan baru diambil saat pengguna meminta tampilkan.
+  // Muat indikator saat panel dibuka agar jumlah titik langsung terlihat.
   useEffect(() => {
-    if (hideLayerPanel || !Object.values(showIndicators).some(Boolean)) return;
-    if (Object.values(indicatorLayers).some(Boolean)) return;
+    if (hideLayerPanel || indicatorsLoaded) return;
     fetch('/api/peta/indikator', { cache: 'no-store' })
       .then((res) => { if (!res.ok) throw new Error('Gagal memuat layer indikator'); return res.json() })
       .then((json) => {
         setIndicatorLayers({ kekeringan: json.layers?.kekeringan || null, droping: json.layers?.droping || null, mataAir: json.layers?.mataAir || null, embung: json.layers?.embung || null });
         setIndicatorUnavailable(Array.isArray(json.unavailable) ? json.unavailable : []);
+        setIndicatorsLoaded(true);
       })
-      .catch(() => setIndicatorUnavailable(['kekeringan', 'droping', 'mataAir', 'embung']));
-  }, [hideLayerPanel, showIndicators, indicatorLayers]);
+      .catch(() => {
+        setIndicatorUnavailable(['kekeringan', 'droping', 'mataAir', 'embung']);
+        setIndicatorsLoaded(true);
+      });
+  }, [hideLayerPanel, indicatorsLoaded]);
 
   useEffect(() => {
     if (hideLayerPanel || !showPotensiKekeringan || potensiLayer) return;
