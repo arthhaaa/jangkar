@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import Navbar from "@/components/Navbar";
 import { ArrowLeft, AtSign, BriefcaseBusiness, Code2, Compass, Database, LayoutTemplate, Mail, Map, Network, ShieldCheck, Users } from "lucide-react";
 
@@ -86,7 +87,7 @@ export default function TimPengembangPage() {
           <div className="team-hero-visual" aria-hidden="true">
             <div className="team-orbit team-orbit-outer" />
             <div className="team-orbit team-orbit-inner" />
-            <div className="team-visual-center"><Map size={43} strokeWidth={1.4} /><span>JEMBER</span></div>
+            <div className="team-visual-center"><Image src="/icon.png" alt="Logo JANGKAR" width={82} height={82} className="team-center-logo" /></div>
             {team.map((member, index) => <div key={member.displayName} className={`team-orbit-dot team-dot-${index + 1}`}><span>{member.displayName.slice(0, 1)}</span></div>)}
             <span className="team-visual-label">BERGERAK BERSAMA</span>
           </div>

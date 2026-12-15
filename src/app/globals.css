@@ -2265,8 +2265,8 @@ textarea {
 .team-orbit { position: absolute; border: 1px solid rgba(185, 28, 28, .12); border-radius: 50%; }
 .team-orbit-outer { width: 90%; height: 90%; border-style: dashed; animation: team-orbit 60s linear infinite; }
 .team-orbit-inner { width: 65%; height: 65%; background: radial-gradient(circle, rgba(254,226,226,.65), rgba(255,255,255,.2) 70%); }
-.team-visual-center { width: 116px; height: 116px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: white; background: linear-gradient(145deg, #dc3e45, #991b1b); box-shadow: 0 15px 38px rgba(153,27,27,.25); }
-.team-visual-center span { font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.team-visual-center { width: 116px; height: 116px; border: 1px solid rgba(185,28,28,.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #fff; box-shadow: 0 15px 38px rgba(153,27,27,.16); }
+.team-center-logo { width: 76px; height: 88px; object-fit: contain; }
 .team-orbit-dot { position: absolute; width: 49px; height: 49px; display: grid; place-items: center; border: 1px solid rgba(185,28,28,.1); border-radius: 50%; background: white; box-shadow: 0 8px 24px rgba(31,41,55,.1); }
 .team-orbit-dot span { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 50%; color: #a3242d; background: #fff0f1; font-size: 12px; font-weight: 800; }
 .team-dot-1 { top: 8%; left: 48%; }.team-dot-2 { top: 22%; right: 8%; }.team-dot-3 { top: 55%; right: 3%; }.team-dot-4 { bottom: 8%; right: 27%; }.team-dot-5 { bottom: 13%; left: 20%; }.team-dot-6 { top: 48%; left: 2%; }.team-dot-7 { top: 17%; left: 16%; }
