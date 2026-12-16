@@ -48,8 +48,8 @@ const placeLabel = (value: any) => typeof value === "string" || typeof value ===
   : value && typeof value === "object"
     ? String(value.nama_desa ?? value.nama_kecamatan ?? value.nama ?? value.label ?? "")
     : "";
-const getReporterName = (report: any) => report?.nama_pelapor || report?.nama_pemohon || report?.pemohon || report?.nama || report?.pelapor?.nama || report?.user?.name || "-";
-const getReporterContact = (report: any) => report?.kontak_pelapor || report?.kontak_pemohon || report?.nomor_whatsapp || report?.no_whatsapp || report?.no_wa || report?.no_hp || report?.no_hp_pemohon || report?.nomor_telepon || report?.telepon || report?.kontak || report?.pelapor?.kontak || "-";
+const getReporterName = (report: any) => report?.nama_pelapor || report?.nama_pemohon || report?.pemohon || report?.nama || report?.pelapor?.nama_panjang || report?.pelapor?.nama || report?.user?.name || "-";
+const getReporterContact = (report: any) => report?.kontak_pelapor || report?.kontak_pemohon || report?.nomor_whatsapp || report?.no_whatsapp || report?.no_wa || report?.no_hp || report?.no_hp_pemohon || report?.nomor_telepon || report?.telepon || report?.kontak || report?.pelapor?.no_hp || report?.pelapor?.email || report?.pelapor?.kontak || "-";
 const getDistrictName = (report: any) => {
   const district = placeLabel(report?.kecamatan || report?.nama_kecamatan || report?.kecamatan_laporan || report?.district || report?.desa?.kecamatan);
   if (district) return district;

@@ -63,8 +63,7 @@ export default function ProfileForm({ user, onSave }: Props) {
       const payload: ProfileUpdatePayload = {
         nama_panjang: form.nama_panjang,
         alamat: form.alamat,
-        // 2. Gabungkan kembali +62 saat data dikirim ke database
-        no_hp: form.no_hp ? `+62${form.no_hp}` : "", 
+        no_hp: form.no_hp ? `0${form.no_hp}` : "",
       }
 
       if (form.password_baru) {

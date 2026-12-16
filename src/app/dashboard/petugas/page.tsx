@@ -232,11 +232,7 @@ export default function PetugasDashboard() {
           <h2>Bagaimana JANGKAR Bekerja</h2>
         </div>
 
-        {/* Grid diubah menjadi 4 kolom */}
-        <div 
-          className="method-grid" 
-          style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}
-        >
+        <div className="method-grid">
           {/* Langkah 1 */}
           <div className="method-card">
             <div className="method-card-top">

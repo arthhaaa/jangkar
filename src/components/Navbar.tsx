@@ -4,17 +4,19 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { User } from "lucide-react";
+import { Menu, User, X } from "lucide-react";
 
 export default function Navbar() {
   const pathname = usePathname();
   const [hidden, setHidden] = useState(false);
   const [isPetaMenuOpen, setIsPetaMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastScrollY = useRef(0);
 
-  useEffect(() => {
+  const closeMenus = () => {
     setIsPetaMenuOpen(false);
-  }, [pathname]);
+    setIsMobileMenuOpen(false);
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -37,69 +39,37 @@ export default function Navbar() {
   ];
 
   return (
-    <header
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 1500,
-        padding: "14px 32px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        // 1. MEMBUAT NAVBAR TRANSPARAN
-        background: "transparent", 
-        // Menghapus efek blur dan bayangan agar benar-benar menyatu dengan background
-        backdropFilter: "none",
-        WebkitBackdropFilter: "none",
-        boxShadow: "none", 
-        transform: hidden ? "translateY(-110%)" : "translateY(0)",
-        transition: "transform 0.35s ease-in-out",
-        fontFamily: "sans-serif",
-      }}
-    >
+    <header className="site-navbar" style={{ transform: hidden ? "translateY(-110%)" : "translateY(0)" }}>
       {/* ===== GROUP 2 LOGO ===== */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "4px", // 2. MERAPATKAN JARAK ANTAR LOGO (Dikurangi dari 16px menjadi 4px)
-        }}
-      >
+      <div className="site-navbar-logos">
         {/* Logo 1 (Kiri) */}
-        <Link href="/" aria-label="Logo 1">
+        <Link href="/" aria-label="Logo 1" onClick={closeMenus}>
           <Image
             src="/logo/logo1.png"
             alt="Logo 1"
             width={60} // 3. MEMPERBESAR LOGO (Dari 42 menjadi 60)
             height={60}
-            style={{ objectFit: "contain", display: "block" }}
+            className="site-navbar-logo"
           />
         </Link>
 
         {/* Logo 2 (Kanan) */}
-        <Link href="/" aria-label="Logo 2">
+        <Link href="/" aria-label="Logo 2" onClick={closeMenus}>
           <Image
             src="/logo/logo2.png"
             alt="Logo 2"
             width={60} // 3. MEMPERBESAR LOGO (Dari 100x42 menjadi 60x60)
             height={60}
-            style={{ objectFit: "contain", display: "block" }}
+            className="site-navbar-logo"
           />
         </Link>
       </div>
 
       {/* MENU PILL MERAH */}
       <nav
-        style={{
-          display: "flex",
-          alignItems: "center",
-          background: "#b91c1c",
-          borderRadius: "999px",
-          padding: "4px",
-          gap: "4px",
-        }}
+        id="site-navbar-menu"
+        aria-label="Navigasi utama"
+        className={`site-navbar-menu${isMobileMenuOpen ? " is-open" : ""}`}
       >
         {menuItems.map((item) => {
           const isActive =
@@ -109,33 +79,22 @@ export default function Navbar() {
 
           if (item.label === "Peta") {
             return (
-              <div key={item.href} style={{ position: "relative" }}>
+              <div key={item.href} className="site-navbar-peta">
                 <button
                   type="button"
                   aria-haspopup="true"
                   aria-expanded={isPetaMenuOpen}
                   onClick={() => setIsPetaMenuOpen((open) => !open)}
-                  style={{
-                    color: "#fff",
-                    border: 0,
-                    fontFamily: "inherit",
-                    fontSize: 15,
-                    fontWeight: isActive ? "bold" : 500,
-                    padding: "8px 24px",
-                    borderRadius: "999px",
-                    background: isActive ? "#7f1d1d" : "transparent",
-                    transition: "background 0.2s",
-                    cursor: "pointer",
-                  }}
+                  className={`site-navbar-link site-navbar-peta-button${isActive ? " is-active" : ""}`}
                 >
                   Peta <span aria-hidden="true" style={{ marginLeft: 5 }}>▾</span>
                 </button>
                 {isPetaMenuOpen && (
-                  <div role="menu" aria-label="Pilihan peta" style={{ position: "absolute", top: "calc(100% + 10px)", left: "50%", transform: "translateX(-50%)", minWidth: 230, padding: 6, borderRadius: 12, background: "#fff", boxShadow: "0 8px 24px rgba(15, 23, 42, .2)" }}>
-                    <Link role="menuitem" href="/peta/mitigasi-kekeringan" style={{ display: "block", padding: "10px 12px", borderRadius: 8, color: "#1e293b", textDecoration: "none", fontSize: 14, fontWeight: pathname.endsWith("/mitigasi-kekeringan") ? 700 : 500, background: pathname.endsWith("/mitigasi-kekeringan") ? "#fef2f2" : "#fff" }}>
+                  <div role="menu" aria-label="Pilihan peta" className="site-navbar-peta-options">
+                    <Link role="menuitem" href="/peta/mitigasi-kekeringan" onClick={closeMenus} className={`site-navbar-peta-option${pathname.endsWith("/mitigasi-kekeringan") ? " is-active" : ""}`}>
                       Peta Mitigasi Kekeringan
                     </Link>
-                    <Link role="menuitem" href="/peta/potensi-kekeringan" style={{ display: "block", padding: "10px 12px", borderRadius: 8, color: "#1e293b", textDecoration: "none", fontSize: 14, fontWeight: pathname.endsWith("/potensi-kekeringan") ? 700 : 500, background: pathname.endsWith("/potensi-kekeringan") ? "#fef2f2" : "#fff" }}>
+                    <Link role="menuitem" href="/peta/potensi-kekeringan" onClick={closeMenus} className={`site-navbar-peta-option${pathname.endsWith("/potensi-kekeringan") ? " is-active" : ""}`}>
                       Peta Potensi Kekeringan
                     </Link>
                   </div>
@@ -148,16 +107,8 @@ export default function Navbar() {
             <Link
               key={item.href}
               href={item.href}
-              style={{
-                color: "#fff",
-                textDecoration: "none",
-                fontSize: 15,
-                fontWeight: isActive ? "bold" : 500,
-                padding: "8px 24px",
-                borderRadius: "999px",
-                background: isActive ? "#7f1d1d" : "transparent",
-                transition: "background 0.2s",
-              }}
+              onClick={closeMenus}
+              className={`site-navbar-link${isActive ? " is-active" : ""}`}
             >
               {item.label}
             </Link>
@@ -165,22 +116,23 @@ export default function Navbar() {
         })}
       </nav>
 
+      <button
+        type="button"
+        className="site-navbar-toggle"
+        aria-label={isMobileMenuOpen ? "Tutup menu" : "Buka menu"}
+        aria-expanded={isMobileMenuOpen}
+        aria-controls="site-navbar-menu"
+        onClick={() => setIsMobileMenuOpen((open) => !open)}
+      >
+        {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+      </button>
+
       {/* IKON PROFIL */}
       <Link
         href="/auth/login"
         aria-label="Login"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: 42,
-          height: 42,
-          borderRadius: "50%",
-          background: "#fff",
-          border: "2.5px solid #b91c1c",
-          color: "#b91c1c",
-          textDecoration: "none",
-        }}
+        onClick={closeMenus}
+        className="site-navbar-profile"
       >
         <User size={22} strokeWidth={2.2} />
       </Link>
