@@ -378,7 +378,7 @@ export default function PetaInteraktif({
   const [showKecamatan, setShowKecamatan] = useState(initialLayer === 'batas_wilayah')
   const [showDesa, setShowDesa] = useState(false)
 
-  const [mapType, setMapType] = useState<'osm' | 'satelit' | 'raster'>('osm')
+  const [mapType, setMapType] = useState<'osm' | 'satelit'>('osm')
   const [isPanelOpen, setIsPanelOpen] = useState(true)
   const [isReportLegendExpanded, setIsReportLegendExpanded] = useState(true)
   const [expandedReportLegend, setExpandedReportLegend] = useState<string | null>(null)
@@ -883,9 +883,6 @@ export default function PetaInteraktif({
         {mapType === 'satelit' && (
           <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" attribution='&copy; Esri' />
         )}
-        {mapType === 'raster' && (
-          <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" attribution='&copy; CartoDB' />
-        )}
 
         {role === 'warga' && onMapClick && !isRadiusActive && (
           <MapClickHandler onMapClick={onMapClick} />
@@ -1361,7 +1358,6 @@ export default function PetaInteraktif({
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontWeight: 700, marginBottom: 8, color: '#333', display: 'flex', alignItems: 'center', gap: 6 }}><MapIcon size={16} /> Peta Dasar</div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'osm'} onChange={() => setMapType('osm')} />OSM Jalan Raya</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'raster'} onChange={() => setMapType('raster')} />Raster (CartoDB)</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, cursor: 'pointer' }}><input type="radio" name="mapType" checked={mapType === 'satelit'} onChange={() => setMapType('satelit')} />OSM Citra Satelit</label>
           </div>
 
@@ -1430,42 +1426,24 @@ export default function PetaInteraktif({
                 <div style={{ fontSize: 11, color: '#888', marginBottom: 8 }}>Centang untuk menampilkan peta raster. Tekan judul untuk melihat kelas indeks Natural Jenks.</div>
                 <div style={{ marginBottom: 6 }}>
                   <div className={`filter-row ${showPotensiKekeringan ? 'active' : ''}`} style={{ padding: '8px 7px' }}>
-                    <input
-                      type="checkbox"
-                      aria-label="Tampilkan Analisis Potensi Kekeringan"
-                      checked={showPotensiKekeringan}
-                      onChange={() => setShowPotensiKekeringan((prev) => !prev)}
-                      disabled={!potensiLayer}
-                      style={{ cursor: potensiLayer ? 'pointer' : 'not-allowed' }}
-                    />
+                    <input type="checkbox" aria-label="Tampilkan Analisis Potensi Kekeringan" checked={showPotensiKekeringan} onChange={() => setShowPotensiKekeringan((prev) => !prev)} disabled={!potensiLayer} style={{ cursor: potensiLayer ? 'pointer' : 'not-allowed' }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <button
-                        type="button"
-                        onClick={() => setIsPotensiDetailExpanded((prev) => !prev)}
-                        aria-expanded={isPotensiDetailExpanded}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: 0, border: 0, background: 'transparent', textAlign: 'left', color: '#111', cursor: 'pointer', font: 'inherit', fontWeight: 650 }}
-                      >
+                      <button type="button" onClick={() => setIsPotensiDetailExpanded((prev) => !prev)} aria-expanded={isPotensiDetailExpanded} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: 0, border: 0, background: 'transparent', textAlign: 'left', color: '#111', cursor: 'pointer', font: 'inherit', fontWeight: 650 }}>
                         <span>Analisis Potensi Kekeringan</span>
                         <ChevronDown size={14} aria-hidden="true" style={{ color: '#64748b', transition: 'transform 0.2s', transform: isPotensiDetailExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }} />
                       </button>
-                      <div style={{ fontSize: 10, color: '#888' }}>
-                        {potensiLayer ? `${potensiLayer.metode_klasifikasi} · ${potensiLayer.legenda.length} kelas` : 'Layer belum tersedia'}
-                      </div>
+                      <div style={{ fontSize: 10, color: '#888' }}>{potensiLayer ? `${potensiLayer.metode_klasifikasi} · ${potensiLayer.legenda.length} kelas` : 'Layer belum tersedia'}</div>
                     </div>
                   </div>
                   {isPotensiDetailExpanded && potensiLayer && (
                     <div style={{ margin: '2px 6px 8px 31px', padding: '9px', borderRadius: 7, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                      <div style={{ color: '#64748b', fontSize: 10, fontWeight: 650, marginBottom: 6 }}>
-                        Klasifikasi {potensiLayer.metode_klasifikasi}:
-                      </div>
+                      <div style={{ color: '#64748b', fontSize: 10, fontWeight: 650, marginBottom: 6 }}>Klasifikasi {potensiLayer.metode_klasifikasi}:</div>
                       <div style={{ display: 'grid', gap: 6, color: '#475569', fontSize: 10 }}>
                         {potensiLayer.legenda.map((item) => (
                           <div key={item.kelas} style={{ display: 'flex', alignItems: 'flex-start', gap: 7 }}>
                             <span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: 3, background: item.warna, border: '1px solid rgba(0,0,0,0.15)', marginTop: 2, flexShrink: 0 }} />
                             <div style={{ lineHeight: 1.35 }}>
-                              <div style={{ fontWeight: 700, color: '#1e293b' }}>
-                                {item.label} <span style={{ fontWeight: 500, color: '#64748b' }}>({item.persentase}%)</span>
-                              </div>
+                              <div style={{ fontWeight: 700, color: '#1e293b' }}>{item.label} <span style={{ fontWeight: 500, color: '#64748b' }}>({item.persentase}%)</span></div>
                               <div style={{ color: '#64748b', fontSize: 10 }}>Indeks: {item.rentang_teks}</div>
                             </div>
                           </div>
@@ -1473,18 +1451,9 @@ export default function PetaInteraktif({
                       </div>
                       <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed #cbd5e1' }}>
                         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 10, color: '#64748b', marginBottom: 3 }}>
-                          <span>Transparansi</span>
-                          <span>{Math.round(potensiOpacity * 100)}%</span>
+                          <span>Transparansi</span><span>{Math.round(potensiOpacity * 100)}%</span>
                         </label>
-                        <input
-                          type="range"
-                          min={0.2}
-                          max={1}
-                          step={0.05}
-                          value={potensiOpacity}
-                          onChange={(e) => setPotensiOpacity(Number(e.target.value))}
-                          style={{ width: '100%', cursor: 'pointer' }}
-                        />
+                        <input type="range" min={0.2} max={1} step={0.05} value={potensiOpacity} onChange={(e) => setPotensiOpacity(Number(e.target.value))} style={{ width: '100%', cursor: 'pointer' }} />
                       </div>
                     </div>
                   )}
