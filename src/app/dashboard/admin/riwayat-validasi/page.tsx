@@ -51,6 +51,13 @@ function isReviewed(row: HistoryRow): boolean {
   ].includes(getStatusKey(row))
 }
 
+function collectFeedbackRows(value: unknown): RecordValue[] {
+  if (Array.isArray(value)) return value.flatMap(collectFeedbackRows)
+  if (!isRecord(value)) return []
+  const nested = value.items ?? value.riwayat ?? value.history ?? value.feedbacks ?? value.data
+  return nested != null && nested !== value ? collectFeedbackRows(nested) : [value]
+}
+
 function getStatusLabel(row: HistoryRow): string {
   const status = getStatusKey(row)
   if (['ditolak', 'rejected', 'sp04'].includes(status)) return 'Ditolak'
@@ -151,7 +158,8 @@ function getPlaceLabel(value: unknown): string {
 const documentFields = [
   'url_file', 'file_url', 'url', 'file_path', 'path', 'nama_file',
   'surat_tugas_url', 'url_surat_tugas', 'file_surat_tugas',
-  'lampiran', 'lampirans', 'attachments', 'media',
+  'path_file', 'lampiran_url', 'url_lampiran', 'lampiran', 'lampirans',
+  'attachments', 'media', 'file', 'files', 'document', 'dokumen', 'data',
 ] as const
 
 function collectDocumentPaths(value: unknown): string[] {
@@ -169,8 +177,11 @@ function collectDocumentPaths(value: unknown): string[] {
   }
   if (Array.isArray(value)) return value.flatMap(collectDocumentPaths)
   if (!isRecord(value)) return []
-  const path = documentFields.map((field) => value[field]).find((item) => item != null && item !== '')
-  return path == null ? [] : collectDocumentPaths(path)
+  const paths = documentFields.flatMap((field) => collectDocumentPaths(value[field]))
+  if (paths.length) return paths
+  return Object.entries(value)
+    .filter(([key]) => /^\d+$/.test(key) || /^lampiran\[\d+\]$/.test(key))
+    .flatMap(([, item]) => collectDocumentPaths(item))
 }
 
 function getHistoryDocuments(row: HistoryRow): string[] {
@@ -187,7 +198,15 @@ function getHistoryDocuments(row: HistoryRow): string[] {
     root.attachments,
     root.media,
   ])
-  values.push(row.feedbacks, row.riwayat_penugasan_petugas, row.riwayat_penugasan, row.assignment_history)
+  values.push(
+    row.feedbacks,
+    row.riwayat_feedback,
+    row.feedback_terakhir,
+    row.latest_feedback,
+    row.riwayat_penugasan_petugas,
+    row.riwayat_penugasan,
+    row.assignment_history,
+  )
   return Array.from(new Set(
     values.flatMap(collectDocumentPaths).map((path) => resolveReportPhotoUrl(path)).filter(Boolean),
   ))
@@ -233,11 +252,23 @@ export default function RiwayatLaporanAdminPage() {
           ...unwrap(payload.geolistrik),
         ]
         const actions: HistoryRow[] = reports.flatMap((report): HistoryRow[] => {
-          const feedbackRows = Array.isArray(report.feedbacks)
-            ? report.feedbacks.filter(isRecord)
-            : isRecord(report.feedback) && Object.keys(report.feedback).length
-              ? [report.feedback]
-              : []
+          const seenFeedbacks = new Set<string>()
+          const feedbackRows = [
+            report.feedbacks,
+            report.riwayat_feedback,
+            report.riwayat,
+            report.feedback,
+            report.feedback_terakhir,
+            report.latest_feedback,
+          ].flatMap(collectFeedbackRows).filter((feedback) => {
+            const key = getText(
+              feedback.id,
+              `${getText(feedback.jenis_feedback, feedback.status)}:${getText(feedback.created_at, feedback.tanggal)}:${getText(feedback.pesan_feedback, feedback.catatan)}`,
+            )
+            if (seenFeedbacks.has(key)) return false
+            seenFeedbacks.add(key)
+            return true
+          })
           if (!feedbackRows.length) return isReviewed(report) ? [{ ...report, riwayat: null }] : []
           return feedbackRows.map((riwayat): HistoryRow => ({ ...report, riwayat }))
         })
