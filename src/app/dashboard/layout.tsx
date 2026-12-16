@@ -45,7 +45,7 @@ const MENU_CONFIG: Record<Role, MenuItem[]> = {
         { label: 'Peta Potensi Kekeringan', href: '/dashboard/peta/potensi-kekeringan' },
       ],
     },
-    { label: 'Riwayat Validasi', href: '/dashboard/admin/riwayat-validasi' },
+    { label: 'Riwayat Laporan', href: '/dashboard/admin/riwayat-validasi' },
     {
       label: 'Laporan Lapangan',
       children: [
