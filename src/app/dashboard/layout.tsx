@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { User, LogOut, MapPin, Mail, Phone, ChevronDown } from 'lucide-react'
+import { User, LogOut, MapPin, Mail, Phone, ChevronDown, Menu, X } from 'lucide-react'
 import type { Role } from '@/types/user'
 
 type MenuItem = { label: string; href?: string; children?: { label: string; href: string }[] }
@@ -225,6 +225,7 @@ function ProfileButton({
       <button
         ref={btnRef}
         onClick={handleToggle}
+        className="dashboard-profile-button"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -256,14 +257,14 @@ function ProfileButton({
         >
           <User size={16} />
         </span>
-        {userName}
+        <span className="dashboard-profile-name">{userName}</span>
       </button>
       {dropdown}
     </div>
   )
 }
 
-function NavDropdown({ item, active }: { item: MenuItem; active: boolean }) {
+function NavDropdown({ item, active, onNavigate }: { item: MenuItem; active: boolean; onNavigate: () => void }) {
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [position, setPosition] = useState({ top: 0, left: 0 })
@@ -296,9 +297,9 @@ function NavDropdown({ item, active }: { item: MenuItem; active: boolean }) {
 
   const dropdown = open && mounted && item.children
     ? createPortal(
-        <div ref={dropdownRef} style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 100000, minWidth: 210, padding: 6, borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', boxShadow: '0 14px 32px rgba(15,23,42,.22)' }}>
+        <div ref={dropdownRef} className="dashboard-submenu" style={{ position: 'fixed', top: position.top, left: position.left, zIndex: 100000, minWidth: 210, padding: 6, borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', boxShadow: '0 14px 32px rgba(15,23,42,.22)' }}>
           {item.children.map((child) => (
-            <Link key={child.href} href={child.href} onClick={() => setOpen(false)} style={{ display: 'block', padding: '10px 12px', borderRadius: 8, color: '#1e293b', textDecoration: 'none', fontSize: 13, fontWeight: 600 }} onMouseEnter={(event) => { event.currentTarget.style.background = '#fff1f2'; event.currentTarget.style.color = '#b91c1c' }} onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent'; event.currentTarget.style.color = '#1e293b' }}>
+            <Link key={child.href} href={child.href} onClick={() => { setOpen(false); onNavigate() }} style={{ display: 'block', padding: '10px 12px', borderRadius: 8, color: '#1e293b', textDecoration: 'none', fontSize: 13, fontWeight: 600 }} onMouseEnter={(event) => { event.currentTarget.style.background = '#fff1f2'; event.currentTarget.style.color = '#b91c1c' }} onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent'; event.currentTarget.style.color = '#1e293b' }}>
               {child.label}
             </Link>
           ))}
@@ -309,7 +310,7 @@ function NavDropdown({ item, active }: { item: MenuItem; active: boolean }) {
 
   return (
     <>
-      <button ref={buttonRef} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#fff', fontSize: 13, fontWeight: active ? 'bold' : 500, padding: '8px 16px', border: 0, borderRadius: 999, background: active || open ? '#7f1d1d' : 'transparent', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+      <button ref={buttonRef} type="button" className={`dashboard-nav-dropdown-button${active ? ' is-active' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#fff', fontSize: 13, fontWeight: active ? 'bold' : 500, padding: '8px 16px', border: 0, borderRadius: 999, background: active || open ? '#7f1d1d' : 'transparent', cursor: 'pointer', whiteSpace: 'nowrap' }}>
         {item.label}<ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
       </button>
       {dropdown}
@@ -327,6 +328,7 @@ export default function DashboardLayout({
   const [userName, setUserName] = useState('User')
   const [isLoading, setIsLoading] = useState(true)
   const [hidden, setHidden] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   const lastScrollY = useRef(0)
   const pathname = usePathname()
@@ -466,7 +468,8 @@ export default function DashboardLayout({
 
         {/* MENU PILL MERAH */}
         <nav
-          className="dashboard-nav"
+          id="dashboard-navigation"
+          className={`dashboard-nav${isMobileMenuOpen ? ' is-open' : ''}`}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -485,7 +488,7 @@ export default function DashboardLayout({
                 const childPath = child.href.split('?')[0]
                 return pathname === childPath || pathname.startsWith(childPath + '/')
               })
-              return <NavDropdown key={item.label} item={item} active={active} />
+              return <NavDropdown key={item.label} item={item} active={active} onNavigate={() => setIsMobileMenuOpen(false)} />
             }
             const href = item.href || '#'
             const pathOnly = href.split('?')[0]
@@ -497,15 +500,26 @@ export default function DashboardLayout({
               : pathname === pathOnly || pathname.startsWith(pathOnly + '/')
 
             return (
-              <Link key={href} href={href} style={{ color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: isActive ? 'bold' : 500, padding: '8px 16px', borderRadius: '999px', background: isActive ? '#7f1d1d' : 'transparent', transition: 'background 0.2s', whiteSpace: 'nowrap' }}>
+              <Link key={href} href={href} onClick={() => setIsMobileMenuOpen(false)} className={isActive ? 'is-active' : undefined} style={{ color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: isActive ? 'bold' : 500, padding: '8px 16px', borderRadius: '999px', background: isActive ? '#7f1d1d' : 'transparent', transition: 'background 0.2s', whiteSpace: 'nowrap' }}>
                 {item.label}
               </Link>
             )
           })}
         </nav>
 
+        <button
+          type="button"
+          className="dashboard-menu-toggle"
+          aria-label={isMobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="dashboard-navigation"
+          onClick={() => setIsMobileMenuOpen((open) => !open)}
+        >
+          {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
+
         {/* PROFILE BUTTON */}
-        <div style={{ pointerEvents: 'auto' }}>
+        <div className="dashboard-profile" style={{ pointerEvents: 'auto' }}>
           <ProfileButton
             role={role}
             userName={userName}
