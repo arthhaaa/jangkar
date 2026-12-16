@@ -1,7 +1,37 @@
 const PHOTO_PATH_KEYS = ["url_foto", "foto_url", "file_url", "url", "file_path", "path_file", "nama_file", "path", "src"] as const;
-const PHOTO_LIST_KEYS = ["fotos", "photos", "foto", "foto[]", "foto_laporan", "foto_scan", "foto_dokumentasi", "foto_dokumentasi_survei", "dokumentasi", "dokumentasi_url", "url_dokumentasi", "dokumentasi_survei", "dokumentasi_survei_url", "url_dokumentasi_survei", "foto_hasil", "gambar", "images", "files", "lampiran", "lampiran_foto", "attachments", "data"] as const;
+const PHOTO_LIST_KEYS = ["fotos", "photos", "foto", "foto[]", "foto_laporan", "foto_scan", "foto_scan_geolistrik", "foto_survei", "foto_survei_url", "foto_hasil_survei", "foto_hasil_survei_url", "foto_dokumentasi_url", "foto_dokumentasi", "foto_dokumentasi_survei", "dokumentasi", "dokumentasi_url", "url_dokumentasi", "dokumentasi_survei", "dokumentasi_survei_url", "url_dokumentasi_survei", "foto_hasil", "gambar", "images", "files", "file_dokumentasi", "lampiran", "lampiran_foto", "attachments", "data"] as const;
 
 type PhotoRecord = Record<string, unknown>;
+
+function getPhotoDeduplicationKey(value: string, configuredApiUrl: string): string {
+  let key = value.trim();
+  let hostname = '';
+  let apiHostname = '';
+  try {
+    apiHostname = new URL(configuredApiUrl).hostname;
+  } catch { /* Keep path-only deduplication if the configured API URL is invalid. */ }
+
+  if (/^(https?:)?\/\//i.test(key)) {
+    try {
+      const base = typeof window === 'undefined' ? `https://${apiHostname || 'localhost'}` : window.location.origin;
+      const url = new URL(key, base);
+      if (url.hostname !== apiHostname && url.hostname !== (typeof window === 'undefined' ? '' : window.location.hostname)) {
+        hostname = url.hostname.toLowerCase();
+      }
+      key = url.pathname;
+    } catch { /* Use the original value when it is not a valid URL. */ }
+  }
+
+  try {
+    key = decodeURIComponent(key);
+  } catch { /* Keep the original path when its encoding is malformed. */ }
+  key = key.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+  key = key.replace(/^\/?(?:public\/|storage\/app\/public\/|app\/public\/)/i, '');
+  key = key.replace(/^\/?api\/(?:proxy\/|v\d+\/)?storage\//i, '');
+  key = key.replace(/^\/?storage\//i, '');
+  key = key.split(/[?#]/, 1)[0].toLowerCase();
+  return hostname ? `${hostname}:${key}` : key;
+}
 
 function asRecord(value: unknown): PhotoRecord | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -47,6 +77,12 @@ export function collectReportPhotos(value: unknown): string[] {
     report?.url_foto,
     report?.foto_laporan,
     report?.foto_scan,
+    report?.foto_scan_geolistrik,
+    report?.foto_survei,
+    report?.foto_survei_url,
+    report?.foto_hasil_survei,
+    report?.foto_hasil_survei_url,
+    report?.foto_dokumentasi_url,
     report?.dokumentasi,
     report?.dokumentasi_url,
     report?.url_dokumentasi,
@@ -56,6 +92,7 @@ export function collectReportPhotos(value: unknown): string[] {
     report?.foto_dokumentasi,
     report?.foto_dokumentasi_survei,
     report?.foto_hasil,
+    report?.file_dokumentasi,
     report?.gambar,
     report?.images,
     report?.lampiran,
@@ -67,17 +104,16 @@ export function collectReportPhotos(value: unknown): string[] {
 
   // Backend kadang mengirim foto yang sama lewat beberapa properti sekaligus
   // (mis. `foto` dan `foto_url`) dengan bentuk path yang berbeda.
+  return deduplicateReportPhotoUrls(paths, 'https://api.sijangkar.com/api/v1');
+}
+
+export function deduplicateReportPhotoUrls(
+  urls: string[],
+  configuredApiUrl = 'https://api.sijangkar.com/api/v1',
+): string[] {
   const seen = new Set<string>();
-  return paths.filter((path) => {
-    let key = path.trim();
-    try {
-      if (/^https?:\/\//i.test(key)) key = new URL(key).pathname;
-      key = decodeURIComponent(key);
-    } catch { /* Gunakan path asli jika URL tidak valid. */ }
-    key = key.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
-    key = key.replace(/^\/?(?:public\/|storage\/app\/public\/|app\/public\/)/i, "");
-    key = key.replace(/^\/?api\/v\d+\/storage\//i, "").replace(/^\/?storage\//i, "");
-    key = key.split(/[?#]/, 1)[0].toLowerCase();
+  return urls.filter((url) => {
+    const key = getPhotoDeduplicationKey(url, configuredApiUrl);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -144,5 +180,5 @@ export function collectSurveyDocumentationUrls(value: unknown): string[] {
     survey?.lampiran,
   ];
 
-  return Array.from(new Set(values.flatMap(collectReportPhotoPaths).map((value) => resolveReportPhotoUrl(value)).filter(Boolean)));
+  return deduplicateReportPhotoUrls(values.flatMap(collectReportPhotoPaths).map((value) => resolveReportPhotoUrl(value)).filter(Boolean));
 }

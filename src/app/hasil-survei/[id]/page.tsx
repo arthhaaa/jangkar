@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ClipboardList, ExternalLink, MapPin } from 'lucide-react'
-import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
+import { collectReportPhotos, deduplicateReportPhotoUrls, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getTeamPetugasNames } from '@/lib/team-petugas'
 import { isApiRecord, type ApiRecord } from '@/lib/report-rows'
 
@@ -101,11 +101,11 @@ export default function HasilSurveiPage() {
   const surveyTime = nestedSurvey?.waktu_survei || nestedSurvey?.jam_survei || nestedSurvey?.created_at || nestedSurvey?.waktu_penginputan
     || (typeof result?.tanggal_survei === 'string' && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(result.tanggal_survei) ? result.tanggal_survei : undefined)
   const documentUrl = resolveReportPhotoUrl(point?.dokumentasi_survei_url || point?.dokumentasi_url || result?.dokumentasi_url)
-  const photos = Array.from(new Set([
+  const photos = deduplicateReportPhotoUrls([
     ...collectReportPhotos(point),
     ...collectReportPhotos(result),
     ...(documentUrl ? collectReportPhotos(documentUrl) : []),
-  ].map((photo) => resolveReportPhotoUrl(photo)).filter(Boolean)))
+  ].map((photo) => resolveReportPhotoUrl(photo)).filter(Boolean))
   const place = point?.nama_desa || (typeof point?.desa === 'object' ? point?.desa?.nama_desa || point?.desa?.nama : point?.desa)
   const title = point?.alamat_lokasi || point?.alamat || (place ? `Titik survei di ${place}` : 'Hasil survei geolistrik')
 

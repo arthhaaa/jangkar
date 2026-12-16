@@ -8,7 +8,7 @@ import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import * as turf from '@turf/turf'
 import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets, X, Image as ImageIcon, MapPin, ChevronDown } from 'lucide-react'
-import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
+import { collectReportPhotos, deduplicateReportPhotoUrls, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getReportStatusLabel } from '@/lib/report-status-label'
 import type { ApiRecord } from '@/lib/report-rows'
 import { hasSurveyResult } from '@/lib/has-survey-result'
@@ -413,6 +413,7 @@ export default function PetaInteraktif({
   const [analysisFilters, setAnalysisFilters] = useState({ kekeringan: true, geolistrik: true, droping: true })
 
   const [selectedLaporanState, setSelectedLaporan] = useState<ReportRecord | null>(null)
+  const [failedPhotoUrls, setFailedPhotoUrls] = useState<string[]>([])
   const selectedLaporan = selectedLaporanState
     ? laporanList.find((report) => String(report.id ?? report.id_laporan) === String(selectedLaporanState.id ?? selectedLaporanState.id_laporan)
       && report.jenis_laporan === selectedLaporanState.jenis_laporan) ?? selectedLaporanState
@@ -758,14 +759,15 @@ export default function PetaInteraktif({
     && (isTitikHasilSurveiGeolistrik || Boolean(geolistrikSurveyResult?.catatan_hasil || geolistrikSurveyResult?.dokumentasi_survei_url || geolistrikSurveyResult?.dokumentasi_url));
   const hasilSurveiSudahDisetujui = statusLaporanPublik === 'diterima' || (statusLaporanPublik === 'selesai' && hasGeolistrikSurveyResult);
   const fotoDetailLaporan = selectedLaporan
-    ? Array.from(new Set([
+    ? deduplicateReportPhotoUrls([
       ...getReportPhotoUrls(selectedLaporan),
       ...(hasilSurveiSudahDisetujui && (selectedLaporan.dokumentasi_survei_url || selectedLaporan.dokumentasi_url)
         ? getReportPhotoUrls({ dokumentasi: selectedLaporan.dokumentasi_survei_url || selectedLaporan.dokumentasi_url })
         : []),
       ...(isTitikHasilSurveiGeolistrik && selectedLaporan.foto_scan ? getReportPhotoUrls({ foto_scan: selectedLaporan.foto_scan }) : []),
-    ]))
+    ])
     : [];
+  const visibleFotoDetailLaporan = fotoDetailLaporan.filter((url) => !failedPhotoUrls.includes(url));
 
   const getSumberPelapor = (laporan: ReportRecord): string => {
     return String(laporan.sumber_pelapor || laporan.jenis_pelapor || laporan.sumber_laporan || 'Masyarakat');
@@ -823,10 +825,12 @@ export default function PetaInteraktif({
       onMarkerClick(laporan);
       return;
     }
+    setFailedPhotoUrls([]);
     setSelectedLaporan(laporan);
   }
 
   const closeModal = () => {
+    setFailedPhotoUrls([]);
     setSelectedLaporan(null);
   }
 
@@ -1103,11 +1107,11 @@ export default function PetaInteraktif({
               </div>
               
               <div style={{ padding: '18px 24px', overflowY: 'auto', flex: 1 }}>
-                {fotoDetailLaporan.length > 0 ? (
+                {visibleFotoDetailLaporan.length > 0 ? (
                   <div style={{ display: 'flex', gap: 8, marginBottom: 14, overflowX: 'auto', alignItems: 'stretch' }}>
-                    {fotoDetailLaporan.map((url, index) => (
+                    {visibleFotoDetailLaporan.map((url, index) => (
                       <figure key={`${url}-${index}`} style={{ flex: '0 0 auto', width: 160, margin: 0, overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 8, background: '#f8fafc' }}>
-                        <img src={url} alt={getJenisLaporan(selectedLaporan) === 'geolistrik' ? `Scan geolistrik ${index + 1}` : `Dokumentasi laporan ${index + 1}`} loading="lazy" style={{ display: 'block', width: '100%', height: 116, objectFit: 'cover', background: '#f1f5f9' }} />
+                        <img src={url} alt={getJenisLaporan(selectedLaporan) === 'geolistrik' ? `Scan geolistrik ${index + 1}` : `Dokumentasi laporan ${index + 1}`} loading="lazy" onError={() => setFailedPhotoUrls((current) => current.includes(url) ? current : [...current, url])} style={{ display: 'block', width: '100%', height: 116, objectFit: 'cover', background: '#f1f5f9' }} />
                         <figcaption style={{ padding: '7px 8px', color: '#475569', fontSize: 11, fontWeight: 600 }}>{getJenisLaporan(selectedLaporan) === 'geolistrik' ? `Scan geolistrik ${index + 1}` : `Foto dokumentasi ${index + 1}`}</figcaption>
                       </figure>
                     ))}
