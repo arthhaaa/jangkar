@@ -758,13 +758,13 @@ export default function PetaInteraktif({
     && (isTitikHasilSurveiGeolistrik || Boolean(geolistrikSurveyResult?.catatan_hasil || geolistrikSurveyResult?.dokumentasi_survei_url || geolistrikSurveyResult?.dokumentasi_url));
   const hasilSurveiSudahDisetujui = statusLaporanPublik === 'diterima' || (statusLaporanPublik === 'selesai' && hasGeolistrikSurveyResult);
   const fotoDetailLaporan = selectedLaporan
-    ? [
+    ? Array.from(new Set([
       ...getReportPhotoUrls(selectedLaporan),
       ...(hasilSurveiSudahDisetujui && (selectedLaporan.dokumentasi_survei_url || selectedLaporan.dokumentasi_url)
         ? getReportPhotoUrls({ dokumentasi: selectedLaporan.dokumentasi_survei_url || selectedLaporan.dokumentasi_url })
         : []),
       ...(isTitikHasilSurveiGeolistrik && selectedLaporan.foto_scan ? getReportPhotoUrls({ foto_scan: selectedLaporan.foto_scan }) : []),
-    ]
+    ]))
     : [];
 
   const getSumberPelapor = (laporan: ReportRecord): string => {
