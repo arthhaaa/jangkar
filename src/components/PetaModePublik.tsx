@@ -7,10 +7,12 @@ import { isApiRecord, type ApiRecord } from '@/lib/report-rows'
 
 const PetaInteraktif = dynamic(() => import('@/components/PetaInteraktif'), { ssr: false, loading: () => <div style={{ height: '100vh', display: 'grid', placeItems: 'center' }}>Memuat Peta...</div> })
 const AdminLaporanPage = dynamic(() => import('@/app/dashboard/admin/validasi/laporan/page'), { ssr: false })
+const PetugasLapanganPage = dynamic(() => import('@/app/dashboard/petugas/lapangan/page'), { ssr: false })
 
 export default function PetaModePublik({ showNavbar = true, dashboardMode = false }: { showNavbar?: boolean; dashboardMode?: boolean }) {
   const [laporanList, setLaporanList] = useState<ApiRecord[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
+  const [isPetugas, setIsPetugas] = useState(false)
   const [roleChecked, setRoleChecked] = useState(false)
   useEffect(() => {
     if (!dashboardMode) {
@@ -22,8 +24,10 @@ export default function PetaModePublik({ showNavbar = true, dashboardMode = fals
       .then((response) => response.ok ? response.json() : null)
       .then((json) => {
         if (!active) return
-        const user = json?.data
-        setIsAdmin(user?.role === 'admin' || String(user?.id_role ?? '').toLowerCase() === 'adm')
+        const user = json?.data?.user ?? json?.data?.profile ?? json?.data ?? json?.user ?? json?.profile
+        const role = String(user?.role ?? user?.id_role ?? '').toLowerCase()
+        setIsAdmin(role === 'admin' || role === 'adm')
+        setIsPetugas(role === 'petugas' || role === 'ptg')
       })
       .catch(() => { if (active) setIsAdmin(false) })
       .finally(() => { if (active) setRoleChecked(true) })
@@ -43,6 +47,9 @@ export default function PetaModePublik({ showNavbar = true, dashboardMode = fals
   if (!roleChecked) return <div style={{ position: 'relative', width: '100%', height: '100vh', display: 'grid', placeItems: 'center', background: '#f1f5f9', color: '#475569' }}>Memuat peta...</div>
   if (isAdmin) {
     return <AdminLaporanPage />
+  }
+  if (isPetugas) {
+    return <PetugasLapanganPage />
   }
 
   return <div style={{ position: 'relative', width: '100%', height: '100vh', overflow: 'hidden' }}>

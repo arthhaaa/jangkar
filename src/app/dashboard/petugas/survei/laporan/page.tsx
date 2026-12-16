@@ -63,7 +63,17 @@ export default function FormHasilSurveiPage() {
         if (linkedId != null) setIdLaporanSurvei(String(linkedId));
         const ticket = String(laporan.nomor_tiket ?? laporan.no_tiket ?? laporan.nomor_referensi ?? laporan.id ?? laporan.id_laporan ?? '');
         setNomorTiket(ticket);
-        if (laporan.is_sudah_disurvei || laporan.latest_survei || laporan.latestSurvei || laporan.survei_terisi) {
+        const status = String(laporan.status_efektif || laporan.status_laporan || laporan.status_pengaduan || laporan.status || '').trim().toLowerCase();
+        const hasSurveyResult = Boolean(
+          laporan.is_sudah_disurvei
+          || laporan.latest_survei
+          || laporan.latestSurvei
+          || laporan.survei_terisi
+          || laporan.surveis?.length
+          || laporan.survei_lapangan?.length
+          || ['dalam_survei', 'sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(status)
+        );
+        if (hasSurveyResult) {
           markSurveyTicketCompleted(ticket || String(linkedId ?? laporan_id ?? ''));
           setAlreadyCompleted(true);
           setIsSubmitted(true);

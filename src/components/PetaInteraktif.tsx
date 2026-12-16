@@ -978,7 +978,7 @@ export default function PetaInteraktif({
               if (!coords) return null;
               const firstReport = reports.find(isRejectedReport) ?? reports[0];
               if (!firstReport) return null;
-              const icon = firstReport.is_tugas_petugas ? surveyIcon : createCustomIcon(getJenisLaporan(firstReport), getReportStatus(firstReport));
+              const icon = createCustomIcon(getJenisLaporan(firstReport), getReportStatus(firstReport));
               return <Marker key={key} position={[Number(coords[1]), Number(coords[0])]} icon={icon}>
                 <Popup>
                   <div style={{ minWidth: 190, maxWidth: 280, display: 'grid', gap: 6 }}>
@@ -1008,7 +1008,7 @@ export default function PetaInteraktif({
                 key={`${laporan.jenis_laporan}-${laporan.id || key}`}
                 position={[lat, lng]} 
                 zIndexOffset={laporan.is_tugas_petugas ? 1500 : 0}
-                icon={laporan.is_tugas_petugas ? surveyIcon : createCustomIcon(jenisLaporan, statusRaw)}
+                icon={createCustomIcon(jenisLaporan, statusRaw)}
                 eventHandlers={{
                   click: () => handleMarkerClickInternal(laporan)
                 }}
