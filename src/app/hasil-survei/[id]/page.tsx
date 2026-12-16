@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ClipboardList, ExternalLink, MapPin } from 'lucide-react'
-import { collectReportPhotos, deduplicateReportPhotoUrls, resolveReportPhotoUrl } from '@/lib/report-photos'
+import { collectReportPhotos, deduplicateReportPhotoUrls, deduplicateReportPhotoUrlsByContent, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getTeamPetugasNames } from '@/lib/team-petugas'
 import { isApiRecord, type ApiRecord } from '@/lib/report-rows'
 
@@ -73,6 +73,7 @@ export default function HasilSurveiPage() {
   const [point, setPoint] = useState<SurveyPoint | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [contentDeduplicatedPhotos, setContentDeduplicatedPhotos] = useState<{ key: string; urls: string[] } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -106,6 +107,18 @@ export default function HasilSurveiPage() {
     ...collectReportPhotos(result),
     ...(documentUrl ? collectReportPhotos(documentUrl) : []),
   ].map((photo) => resolveReportPhotoUrl(photo)).filter(Boolean))
+  const photoFingerprintKey = photos.join('\u0000')
+  useEffect(() => {
+    let active = true
+    const urls = photoFingerprintKey ? photoFingerprintKey.split('\u0000') : []
+    void deduplicateReportPhotoUrlsByContent(urls).then((uniqueUrls) => {
+      if (active) setContentDeduplicatedPhotos({ key: photoFingerprintKey, urls: uniqueUrls })
+    })
+    return () => { active = false }
+  }, [photoFingerprintKey])
+  const displayedPhotos = contentDeduplicatedPhotos?.key === photoFingerprintKey
+    ? contentDeduplicatedPhotos.urls
+    : []
   const place = point?.nama_desa || (typeof point?.desa === 'object' ? point?.desa?.nama_desa || point?.desa?.nama : point?.desa)
   const title = point?.alamat_lokasi || point?.alamat || (place ? `Titik survei di ${place}` : 'Hasil survei geolistrik')
 
@@ -147,11 +160,12 @@ export default function HasilSurveiPage() {
             </section>
             {(photos.length > 0 || documentUrl) && <section style={{ marginTop: 16, padding: '24px clamp(18px, 4vw, 32px)', border: '1px solid #e2e8f0', borderRadius: 16, background: '#fff' }}>
               <h2 style={{ margin: '0 0 15px', fontSize: 20 }}>Foto dan dokumentasi survei</h2>
-              {photos.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
-                {photos.map((url, index) => <a key={`${url}-${index}`} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Buka foto dokumentasi ${index + 1}`} style={{ display: 'block', overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 12, background: '#f8fafc' }}>
+              {displayedPhotos.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
+                {displayedPhotos.map((url, index) => <a key={`${url}-${index}`} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Buka foto dokumentasi ${index + 1}`} style={{ display: 'block', overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 12, background: '#f8fafc' }}>
                   <img src={url} alt={`Dokumentasi hasil survei ${index + 1}`} loading={index > 1 ? 'lazy' : 'eager'} style={{ display: 'block', width: '100%', height: 240, objectFit: 'cover' }} />
                 </a>)}
               </div>}
+              {photos.length > 0 && displayedPhotos.length === 0 && <p role="status" style={{ margin: 0, color: '#64748b', lineHeight: 1.6 }}>Memeriksa foto dokumentasi…</p>}
               {photos.length === 0 && <p style={{ margin: 0, color: '#64748b', lineHeight: 1.6 }}>File dokumentasi tersedia melalui tombol berikut.</p>}
               {documentUrl && <a href={documentUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 16, padding: '11px 14px', border: '1px solid #0f766e', borderRadius: 9, color: '#0f766e', fontWeight: 750, textDecoration: 'none' }}><ExternalLink size={17} /> Buka file dokumentasi</a>}
             </section>}

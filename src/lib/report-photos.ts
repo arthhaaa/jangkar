@@ -120,6 +120,31 @@ export function deduplicateReportPhotoUrls(
   });
 }
 
+export async function deduplicateReportPhotoUrlsByContent(urls: string[]): Promise<string[]> {
+  if (urls.length < 2 || !globalThis.crypto?.subtle) return urls;
+
+  const hashes = await Promise.all(urls.map(async (url): Promise<string | null> => {
+    try {
+      const response = await fetch(url, { cache: 'force-cache' });
+      if (!response.ok) return null;
+      const contents = await response.arrayBuffer();
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', contents);
+      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return null;
+    }
+  }));
+
+  const seen = new Set<string>();
+  return urls.filter((url, index) => {
+    const hash = hashes[index];
+    if (!hash) return true;
+    if (seen.has(hash)) return false;
+    seen.add(hash);
+    return true;
+  });
+}
+
 export function resolveReportPhotoUrl(value: unknown, configuredApiUrl = "https://api.sijangkar.com/api/v1"): string {
   const record = asRecord(value);
   if (record) {

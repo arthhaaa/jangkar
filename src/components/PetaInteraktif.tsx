@@ -8,7 +8,7 @@ import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import * as turf from '@turf/turf'
 import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTriangle, Zap, Droplets, X, Image as ImageIcon, MapPin, ChevronDown } from 'lucide-react'
-import { collectReportPhotos, deduplicateReportPhotoUrls, resolveReportPhotoUrl } from '@/lib/report-photos'
+import { collectReportPhotos, deduplicateReportPhotoUrls, deduplicateReportPhotoUrlsByContent, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getReportStatusLabel } from '@/lib/report-status-label'
 import type { ApiRecord } from '@/lib/report-rows'
 import { hasSurveyResult } from '@/lib/has-survey-result'
@@ -414,6 +414,7 @@ export default function PetaInteraktif({
 
   const [selectedLaporanState, setSelectedLaporan] = useState<ReportRecord | null>(null)
   const [failedPhotoUrls, setFailedPhotoUrls] = useState<string[]>([])
+  const [contentDeduplicatedPhotos, setContentDeduplicatedPhotos] = useState<{ key: string; urls: string[] } | null>(null)
   const selectedLaporan = selectedLaporanState
     ? laporanList.find((report) => String(report.id ?? report.id_laporan) === String(selectedLaporanState.id ?? selectedLaporanState.id_laporan)
       && report.jenis_laporan === selectedLaporanState.jenis_laporan) ?? selectedLaporanState
@@ -767,7 +768,18 @@ export default function PetaInteraktif({
       ...(isTitikHasilSurveiGeolistrik && selectedLaporan.foto_scan ? getReportPhotoUrls({ foto_scan: selectedLaporan.foto_scan }) : []),
     ])
     : [];
-  const visibleFotoDetailLaporan = fotoDetailLaporan.filter((url) => !failedPhotoUrls.includes(url));
+  const photoFingerprintKey = fotoDetailLaporan.join('\u0000');
+  useEffect(() => {
+    let active = true;
+    const urls = photoFingerprintKey ? photoFingerprintKey.split('\u0000') : [];
+    void deduplicateReportPhotoUrlsByContent(urls).then((uniqueUrls) => {
+      if (active) setContentDeduplicatedPhotos({ key: photoFingerprintKey, urls: uniqueUrls });
+    });
+    return () => { active = false; };
+  }, [photoFingerprintKey]);
+  const visibleFotoDetailLaporan = (contentDeduplicatedPhotos?.key === photoFingerprintKey
+    ? contentDeduplicatedPhotos.urls
+    : []).filter((url) => !failedPhotoUrls.includes(url));
 
   const getSumberPelapor = (laporan: ReportRecord): string => {
     return String(laporan.sumber_pelapor || laporan.jenis_pelapor || laporan.sumber_laporan || 'Masyarakat');
@@ -1116,6 +1128,8 @@ export default function PetaInteraktif({
                       </figure>
                     ))}
                   </div>
+                ) : fotoDetailLaporan.length > 0 && contentDeduplicatedPhotos?.key !== photoFingerprintKey ? (
+                  <div role="status" style={{ marginBottom: 14, color: '#64748b', fontSize: 12 }}>Memeriksa foto dokumentasi…</div>
                 ) : (
                   <div style={{ marginBottom: '14px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', textAlign: 'center', color: '#94a3b8' }}>
                     <ImageIcon size={24} style={{ margin: '0 auto 4px', opacity: 0.5 }} />

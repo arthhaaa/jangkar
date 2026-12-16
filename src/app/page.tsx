@@ -360,7 +360,7 @@ export default function HomePage() {
               <h3>JANGKAR</h3>
             </div>
             <p className="footer-desc">
-              JANGKAR (Jember Geographic Information System) merupakan sistem
+              JANGKAR (Jember Antisipasi dan Mitigasi Kekeringan berbasis Geospasial Portal) merupakan sistem
               informasi berbasis website yang dikembangkan sebagai Dashboard
               Portal Mitigasi Bencana untuk mendukung penyediaan dan
               pengelolaan informasi kekeringan di wilayah Kabupaten Jember.

@@ -11,8 +11,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "JANGKAR | Jember Geographic Information System",
-  description: "Jember Geographic Information System",
+  title: "JANGKAR | Portal Mitigasi Kekeringan Jember",
+  description: "JANGKAR merupakan singkatan dari Jember Antisipasi dan Mitigasi Kekeringan berbasis Geospasial Portal, platform WebGIS untuk pemantauan dan mitigasi kekeringan di Kabupaten Jember.",
 };
 
 export default function RootLayout({
