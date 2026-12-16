@@ -90,11 +90,11 @@ const formatReportInputDate = (report: any) => {
   if (typeof value === "string" && /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(value)) options.timeStyle = "short";
   return new Intl.DateTimeFormat("id-ID", options).format(parsed) + (options.timeStyle ? " WIB" : "");
 };
-const formatSurveyDateTime = (value: unknown) => {
+const formatSurveyDateTime = (value: unknown, includeMidnightTime = false) => {
   if (value == null || value === "") return { date: "-", time: "" };
   const raw = String(value).trim();
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw)
-    || /^\d{4}-\d{2}-\d{2}[T ]00:00:00(?:\.0+)?(?:Z|[+-]00:00)?$/i.test(raw);
+    || (!includeMidnightTime && /^\d{4}-\d{2}-\d{2}[T ]00:00:00(?:\.0+)?(?:Z|[+-]00:00)?$/i.test(raw));
 
   if (dateOnly) {
     const [year, month, day] = raw.slice(0, 10).split("-").map(Number);
@@ -272,6 +272,10 @@ export default function PetugasSurveiPage() {
               const title = isHistory ? (item.laporan?.alamat_lokasi || item.alamat_lokasi || reportVillage || "Hasil survei") : (item.alamat_lokasi?.split(",")[0] || reportVillage || reportDistrict || "Titik laporan");
               const subtitle = isHistory ? (item.laporan?.alamat_lokasi || item.alamat_lokasi || reportVillage || "Lokasi laporan") : (item.alamat_lokasi || [reportVillage, reportDistrict].filter(Boolean).join(", ") || "Lokasi belum memiliki alamat");
               const surveyedAt = formatSurveyDateTime(item.tanggal_survei || item.created_at);
+              const updateTimestamp = [item.updated_at, item.update_at, item.created_at]
+                .find((value) => typeof value === "string" && /[T ]\d{2}:\d{2}/.test(value))
+                ?? item.updated_at ?? item.update_at ?? item.created_at;
+              const updatedAt = formatSurveyDateTime(updateTimestamp, true);
               return <article key={`${kind}-${item.id || index}`} style={{ padding: 17, border: "1px solid #e2e8f0", borderRadius: 15, background: "white", boxShadow: "0 4px 12px #0f172a08" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
                   <div style={{ display: "flex", gap: 10, minWidth: 0 }}>
@@ -284,7 +288,7 @@ export default function PetugasSurveiPage() {
                   <span style={{ flexShrink: 0, padding: "5px 8px", borderRadius: 999, background: isHistory ? "#ecfdf5" : "#fff7ed", color: isHistory ? "#047857" : "#c2410c", fontSize: 10, fontWeight: 800 }}>{isHistory ? "SUDAH DIISI" : "PERLU DISURVEI"}</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 12, color: "#64748b", fontSize: 12, lineHeight: 1.5 }}><MapPin size={14} style={{ flexShrink: 0, marginTop: 1 }} />{subtitle}</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 9, color: "#64748b", fontSize: 11 }}><Clock3 size={13} />{isHistory ? <><span>Disurvei</span><strong style={{ color: "#334155", fontWeight: 650 }}>{surveyedAt.date}</strong>{surveyedAt.time && <span>{surveyedAt.time} WIB</span>}</> : `Laporan ${formatReportInputDate(item)}`}</div>
+                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 7, marginTop: 9, color: "#64748b", fontSize: 11 }}><Clock3 size={13} />{isHistory ? <><span>Disurvei</span><strong style={{ color: "#334155", fontWeight: 650 }}>{surveyedAt.date}</strong>{updatedAt.time && <span>· Update {updatedAt.time} WIB</span>}</> : `Laporan ${formatReportInputDate(item)}`}</div>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 9, color: "#64748b", fontSize: 11 }}><span style={{ flexShrink: 0, fontWeight: 700 }}>Nomor Tiket:</span><span style={{ overflowWrap: "anywhere", fontFamily: "monospace" }}>{item.nomor_tiket || item.no_tiket || item.laporan?.nomor_tiket || item.laporan?.no_tiket || reportId || "-"}</span></div>
                 {!isHistory && getTeamPetugasNames(item).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 10 }} aria-label="Tim petugas yang ditugaskan">{getTeamPetugasNames(item).map((name, memberIndex) => <span key={`${name}-${memberIndex}`} style={{ padding: "4px 8px", borderRadius: 999, background: "#ecfeff", color: "#0e7490", fontSize: 10, fontWeight: 700 }}>{name}</span>)}</div>}
                 {isHistory ? (
@@ -307,9 +311,13 @@ export default function PetugasSurveiPage() {
           <div style={{ padding: 20, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 12, background: "#f8fafc" }}>
             {(() => {
               const surveyedAt = formatSurveyDateTime(selectedHistory.tanggal_survei || selectedHistory.created_at);
+              const updateTimestamp = [selectedHistory.updated_at, selectedHistory.update_at, selectedHistory.created_at]
+                .find((value) => typeof value === "string" && /[T ]\d{2}:\d{2}/.test(value))
+                ?? selectedHistory.updated_at ?? selectedHistory.update_at ?? selectedHistory.created_at;
+              const updatedAt = formatSurveyDateTime(updateTimestamp, true);
               return <>
                 <div style={detailCardStyle}><div style={labelStyle}><CalendarDays size={14} />Tanggal survei</div><div style={valueStyle}>{surveyedAt.date}</div></div>
-                <div style={detailCardStyle}><div style={labelStyle}><Clock3 size={14} />Waktu survei</div><div style={valueStyle}>{surveyedAt.time ? `${surveyedAt.time} WIB` : "Tidak dicantumkan"}</div></div>
+                <div style={detailCardStyle}><div style={labelStyle}><Clock3 size={14} />Jam diperbarui</div><div style={valueStyle}>{updatedAt.time ? `${updatedAt.time} WIB` : "Tidak dicantumkan"}</div></div>
               </>;
             })()}
             <div style={detailCardStyle}><div style={labelStyle}>Kondisi lapangan</div><div style={valueStyle}>{selectedHistory.kondisi_kekeringan || selectedHistory.kondisi || "-"}</div></div>
