@@ -8,6 +8,7 @@ import ImageUploadField from "@/components/ImageUploadField";
 import { showPopupNotification } from "@/lib/popup-notifications";
 import { markSurveyTicketCompleted } from "@/lib/survey-session";
 import { toApiErrorInfo } from '@/lib/api-error-info';
+import { hasSurveyResult } from "@/lib/has-survey-result";
 
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
@@ -63,17 +64,7 @@ export default function FormHasilSurveiPage() {
         if (linkedId != null) setIdLaporanSurvei(String(linkedId));
         const ticket = String(laporan.nomor_tiket ?? laporan.no_tiket ?? laporan.nomor_referensi ?? laporan.id ?? laporan.id_laporan ?? '');
         setNomorTiket(ticket);
-        const status = String(laporan.status_efektif || laporan.status_laporan || laporan.status_pengaduan || laporan.status || '').trim().toLowerCase();
-        const hasSurveyResult = Boolean(
-          laporan.is_sudah_disurvei
-          || laporan.latest_survei
-          || laporan.latestSurvei
-          || laporan.survei_terisi
-          || laporan.surveis?.length
-          || laporan.survei_lapangan?.length
-          || ['dalam_survei', 'sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(status)
-        );
-        if (hasSurveyResult) {
+        if (hasSurveyResult(laporan)) {
           markSurveyTicketCompleted(ticket || String(linkedId ?? laporan_id ?? ''));
           setAlreadyCompleted(true);
           setIsSubmitted(true);

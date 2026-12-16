@@ -119,7 +119,14 @@ export function collectSurveyDocumentationUrls(value: unknown): string[] {
   const survey = asRecord(value);
   if (!survey) return [];
   const values = [
+    ...collectReportPhotos(survey),
     survey?.foto_scan_geolistrik,
+    survey?.foto_dokumentasi_url,
+    survey?.foto_survei,
+    survey?.foto_survei_url,
+    survey?.foto_hasil_survei,
+    survey?.foto_hasil_survei_url,
+    survey?.url_dokumentasi,
     survey?.foto_scan,
     survey?.dokumentasi_url,
     survey?.url_dokumentasi,

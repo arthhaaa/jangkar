@@ -7,8 +7,10 @@ import { X, Loader2, CheckCircle2, Bell } from "lucide-react";
 import { getAssignedPetugasIds } from "@/lib/petugas-assignments";
 import { getTeamPetugasNames } from "@/lib/team-petugas";
 import { collectReportPhotos, resolveReportPhotoUrl } from "@/lib/report-photos";
+import { hasSurveyResult } from "@/lib/has-survey-result";
 
 type TaskFilter = "semua" | "belum" | "selesai";
+type TaskTypeFilter = "semua" | "kekeringan" | "droping" | "geolistrik";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
   ssr: false,
@@ -52,6 +54,7 @@ export default function PetugasLapanganPage() {
   const [targetLocation, setTargetLocation] = useState<[number, number] | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [taskFilter, setTaskFilter] = useState<TaskFilter>("semua");
+  const [taskTypeFilter, setTaskTypeFilter] = useState<TaskTypeFilter>("semua");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -139,16 +142,9 @@ export default function PetugasLapanganPage() {
     selectedLaporan?.status_efektif || selectedLaporan?.status_laporan || selectedLaporan?.status_pengaduan || selectedLaporan?.status || '',
   ).toLowerCase();
   const isLaporanDitolak = ['sp04', 'ditolak', 'rejected'].includes(selectedStatus);
-  const isStatusDisetujui = ['sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(selectedStatus);
-  const isSurveyCompleted = Boolean(
-    selectedLaporan?.is_hasil_survei_geolistrik
-    || selectedLaporan?.is_sudah_disurvei
-    || selectedLaporan?.latest_survei
-    || selectedLaporan?.latestSurvei
-    || selectedLaporan?.surveis?.length
-    || selectedLaporan?.survei_lapangan?.length
-    || ['dalam_survei', 'sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(selectedStatus)
-  );
+  const isSurveyCompleted = hasSurveyResult(selectedLaporan);
+  const isStatusDisetujui = isSurveyCompleted
+    && ['sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(selectedStatus);
   const isLaporanDisetujui = Boolean(selectedLaporan?.is_tugas_petugas) && !isLaporanDitolak;
   const selectedStatusLabel = isLaporanDitolak
     ? 'Ditolak'
@@ -175,27 +171,21 @@ export default function PetugasLapanganPage() {
     });
   };
   const assignedReports = laporanList.filter((report) => report.is_tugas_petugas);
-  const isStatusDisetujuiForReport = (report: any) => ['sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(
+  const hasSurveySubmission = (report: any) => hasSurveyResult(report)
+    || sudahDisurvei(String(report.id ?? report.id_laporan ?? report.id_laporan_geolistrik ?? ""), report.jenis_laporan);
+  const isStatusDisetujuiForReport = (report: any) => hasSurveySubmission(report) && ['sp03', 'diterima', 'disetujui', 'approved', 'selesai'].includes(
     String(report.status_efektif || report.status_laporan || report.status_pengaduan || report.status || '').trim().toLowerCase(),
   );
-  const isTaskComplete = (report: any) => {
-    const status = String(report.status_efektif || report.status_laporan || report.status_pengaduan || report.status || "").trim().toLowerCase();
-    return Boolean(
-      report.is_hasil_survei_geolistrik
-      || report.is_sudah_disurvei
-      || report.latest_survei
-      || report.latestSurvei
-      || report.survei_terisi
-      || report.surveis?.length
-      || report.survei_lapangan?.length
-      || ["dalam_survei", "selesai", "completed", "complete", "done"].includes(status)
-      || isStatusDisetujuiForReport(report)
-      || sudahDisurvei(String(report.id ?? report.id_laporan ?? report.id_laporan_geolistrik ?? ""), report.jenis_laporan)
-    );
+  const isTaskComplete = hasSurveySubmission;
+  const matchesTaskType = (report: any, filter: TaskTypeFilter) => {
+    if (filter === 'semua') return true;
+    const type = String(report.jenis_laporan || '').toLowerCase();
+    return filter === 'droping' ? type.includes('drop') : type.includes(filter);
   };
-  const jumlahTugasSelesai = assignedReports.filter(isTaskComplete).length;
-  const jumlahTugasBelumDiisi = assignedReports.length - jumlahTugasSelesai;
-  const filteredAssignedReports = assignedReports.filter((report) => taskFilter === "semua"
+  const typeFilteredReports = assignedReports.filter((report) => matchesTaskType(report, taskTypeFilter));
+  const jumlahTugasSelesai = typeFilteredReports.filter(isTaskComplete).length;
+  const jumlahTugasBelumDiisi = typeFilteredReports.length - jumlahTugasSelesai;
+  const filteredAssignedReports = typeFilteredReports.filter((report) => taskFilter === "semua"
     || (taskFilter === "selesai" ? isTaskComplete(report) : !isTaskComplete(report)));
 
   const openAssignedReport = (report: any) => {
@@ -274,9 +264,21 @@ export default function PetugasLapanganPage() {
             <div><strong style={{ color: '#0f172a', fontSize: 13 }}>Tugas yang ditugaskan kepada saya</strong><div style={{ marginTop: 3, color: '#64748b', fontSize: 10 }}>{jumlahTugasBelumDiisi} belum selesai · {jumlahTugasSelesai} selesai · diperbarui otomatis</div></div>
             <button type="button" aria-label="Tutup notifikasi tugas" onClick={() => setNotificationOpen(false)} style={{ display: 'grid', placeItems: 'center', width: 28, height: 28, border: 0, borderRadius: 7, background: '#f1f5f9', color: '#475569', cursor: 'pointer' }}><X size={16} /></button>
           </header>
-          <div role="tablist" aria-label="Filter status tugas" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5, padding: 8, borderBottom: '1px solid #e2e8f0' }}>
+          <div aria-label="Filter jenis tugas" style={{ display: 'flex', gap: 5, overflowX: 'auto', padding: '8px 8px 4px', borderBottom: '1px solid #e2e8f0' }}>
             {([
               ["semua", "Semua", assignedReports.length],
+              ["kekeringan", "Pengaduan Kekeringan", assignedReports.filter((report) => matchesTaskType(report, "kekeringan")).length],
+              ["droping", "Laporan Dropping Air", assignedReports.filter((report) => matchesTaskType(report, "droping")).length],
+              ["geolistrik", "Laporan Geolistrik", assignedReports.filter((report) => matchesTaskType(report, "geolistrik")).length],
+            ] as const).map(([key, label, count]) => (
+              <button key={key} type="button" aria-pressed={taskTypeFilter === key} onClick={() => setTaskTypeFilter(key)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, minHeight: 32, padding: '5px 9px', border: 0, borderRadius: 999, background: taskTypeFilter === key ? '#fee2e2' : '#f8fafc', color: taskTypeFilter === key ? '#991b1b' : '#64748b', fontSize: 10, fontWeight: 750, cursor: 'pointer' }}>
+                {label}<span>{count}</span>
+              </button>
+            ))}
+          </div>
+          <div role="tablist" aria-label="Filter status tugas" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5, padding: 8, borderBottom: '1px solid #e2e8f0' }}>
+            {([
+              ["semua", "Semua", typeFilteredReports.length],
               ["belum", "Belum selesai", jumlahTugasBelumDiisi],
               ["selesai", "Selesai", jumlahTugasSelesai],
             ] as const).map(([key, label, count]) => (
@@ -289,12 +291,16 @@ export default function PetugasLapanganPage() {
             {filteredAssignedReports.length ? filteredAssignedReports.map((report, index) => {
               const complete = isTaskComplete(report);
               const acceptedByAdmin = isStatusDisetujuiForReport(report);
+              const ticketNumber = report.nomor_tiket ?? report.no_tiket ?? report.nomor_referensi ?? report.nomor_tiket_laporan;
+              const typeLabel = report.jenis_laporan === 'droping' || report.jenis_laporan === 'droping_air'
+                ? 'Dropping air'
+                : report.jenis_laporan === 'geolistrik' ? 'Geolistrik' : 'Kekeringan';
               return <button key={`${report.jenis_laporan}-${report.id}`} type="button" onClick={() => openAssignedReport(report)} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '10px 9px', border: 0, borderRadius: 9, background: 'white', textAlign: 'left', cursor: 'pointer' }} onMouseEnter={(event) => { event.currentTarget.style.background = '#f8fafc'; }} onMouseLeave={(event) => { event.currentTarget.style.background = 'white'; }}>
                 <span style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, flexShrink: 0, borderRadius: 8, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 800 }}>{index + 1}</span>
-                <span style={{ minWidth: 0, flex: 1 }}><strong style={{ display: 'block', overflow: 'hidden', color: '#0f172a', fontSize: 12, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{report.alamat_lokasi?.split(',')[0] || report.nama_desa || `Laporan #${report.id}`}</strong><span style={{ display: 'block', marginTop: 3, color: '#64748b', fontSize: 10 }}>{report.jenis_laporan === 'droping' ? 'Dropping air' : report.jenis_laporan === 'geolistrik' ? 'Geolistrik' : 'Kekeringan'} · #{String(report.id).slice(0, 10)}</span></span>
+                <span style={{ minWidth: 0, flex: 1 }}><strong style={{ display: 'block', overflow: 'hidden', color: '#0f172a', fontSize: 12, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{report.alamat_lokasi?.split(',')[0] || report.nama_desa || 'Lokasi tugas'}</strong><span style={{ display: 'block', marginTop: 3, color: '#64748b', fontSize: 10 }}>{typeLabel} · No. tiket: {ticketNumber ? String(ticketNumber) : 'belum tersedia'}</span></span>
                 <span style={{ flexShrink: 0, padding: '4px 6px', borderRadius: 999, background: acceptedByAdmin ? '#ecfdf5' : '#fff7ed', color: acceptedByAdmin ? '#047857' : '#c2410c', fontSize: 9, fontWeight: 800 }}>{complete ? acceptedByAdmin ? 'DITERIMA ADMIN' : 'MENUNGGU ADMIN' : 'BELUM SELESAI'}</span>
               </button>;
-            }) : <div style={{ padding: '22px 12px', color: '#64748b', fontSize: 12, textAlign: 'center' }}>{assignedReports.length === 0 ? 'Belum ada tugas yang ditugaskan kepada akun Anda.' : taskFilter === 'selesai' ? 'Belum ada tugas yang selesai dikerjakan.' : taskFilter === 'belum' ? 'Semua tugas sudah selesai dikerjakan.' : 'Tidak ada tugas untuk ditampilkan.'}</div>}
+            }) : <div style={{ padding: '22px 12px', color: '#64748b', fontSize: 12, textAlign: 'center' }}>{typeFilteredReports.length === 0 ? 'Belum ada tugas untuk jenis laporan ini.' : taskFilter === 'selesai' ? 'Belum ada tugas yang selesai dikerjakan.' : taskFilter === 'belum' ? 'Semua tugas sudah selesai dikerjakan.' : 'Tidak ada tugas untuk ditampilkan.'}</div>}
           </div>
           <Link href="/dashboard/petugas/survei" onClick={() => setNotificationOpen(false)} style={{ padding: '10px 12px', borderTop: '1px solid #e2e8f0', color: '#b91c1c', fontSize: 11, fontWeight: 750, textAlign: 'center', textDecoration: 'none' }}>Buka daftar survei</Link>
         </section>}
@@ -317,7 +323,7 @@ export default function PetugasLapanganPage() {
           <div style={{ backgroundColor: '#f8fafc', padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', fontWeight: 'bold', color: '#0f172a' }}>
               <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#ef4444' }}></div>
-              Nomor Tiket: {selectedLaporan.nomor_tiket || selectedLaporan.no_tiket || `#${selectedLaporan.id ? String(selectedLaporan.id).substring(0, 8).toUpperCase() : 'LPR-0000'}`}
+              Nomor Tiket: {selectedLaporan.nomor_tiket || selectedLaporan.no_tiket || selectedLaporan.nomor_referensi || selectedLaporan.nomor_tiket_laporan || 'Belum tersedia'}
             </div>
             <div style={{ 
               backgroundColor: isLaporanDitolak ? '#fef2f2' : isStatusDisetujui ? '#ecfdf5' : '#fef3c7',

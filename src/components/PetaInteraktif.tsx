@@ -11,6 +11,7 @@ import { Layers, Plus, Minus, Home, Crosshair, Map as MapIcon, Radar, AlertTrian
 import { collectReportPhotos, resolveReportPhotoUrl } from '@/lib/report-photos'
 import { getReportStatusLabel } from '@/lib/report-status-label'
 import type { ApiRecord } from '@/lib/report-rows'
+import { hasSurveyResult } from '@/lib/has-survey-result'
 
 // ==========================================
 // 1. KONFIGURASI ICON KUSTOM & DINAMIS
@@ -188,6 +189,15 @@ const getReportStatusValue = (report: ReportRecord): string => {
   if (feedbackStatus) return feedbackStatus;
   if (feedbackType) return feedbackType;
   return directStatus;
+};
+
+const getTaskMarkerStatus = (report: ReportRecord): string => {
+  const status = getReportStatusValue(report);
+  if (!report.is_tugas_petugas || isRejectedReport(report)) return status;
+
+  if (!hasSurveyResult(report)) return 'diterima_awal';
+
+  return ['diterima', 'disetujui', 'approved', 'sp03', 'selesai'].includes(status) ? status : 'dalam_survei';
 };
 
 const isRejectedReport = (report: ReportRecord): boolean => {
@@ -978,7 +988,7 @@ export default function PetaInteraktif({
               if (!coords) return null;
               const firstReport = reports.find(isRejectedReport) ?? reports[0];
               if (!firstReport) return null;
-              const icon = createCustomIcon(getJenisLaporan(firstReport), getReportStatus(firstReport));
+              const icon = createCustomIcon(getJenisLaporan(firstReport), getTaskMarkerStatus(firstReport));
               return <Marker key={key} position={[Number(coords[1]), Number(coords[0])]} icon={icon}>
                 <Popup>
                   <div style={{ minWidth: 190, maxWidth: 280, display: 'grid', gap: 6 }}>
@@ -990,7 +1000,9 @@ export default function PetaInteraktif({
                 </Popup>
               </Marker>;
             }
-            const laporan = reports.find(isRejectedReport) ?? reports[0];
+            const laporan = reports.find(isRejectedReport)
+              ?? (role === 'petugas' ? reports.find((report) => report.is_tugas_petugas) : undefined)
+              ?? reports[0];
             const coords = getCoordinates(laporan.koordinat);
             if (!coords) return null;
 
@@ -998,7 +1010,7 @@ export default function PetaInteraktif({
             const lng = coords[0]; 
             if (isNaN(lat) || isNaN(lng)) return null;
 
-            const statusRaw = getReportStatus(laporan);
+            const statusRaw = getTaskMarkerStatus(laporan);
             
             // ✅ GUNAKAN FUNGSI BARU UNTUK ICON
             const jenisLaporan = getJenisLaporan(laporan);
