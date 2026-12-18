@@ -1,21 +1,19 @@
 import { NextResponse } from 'next/server';
-import apiClient from '@/services/api-client';
 import { cookies } from 'next/headers';
+import { fetchAllApiRows } from '@/lib/api-paginated-rows';
 import { toApiErrorInfo } from '@/lib/api-error-info';
 
 
-export async function GET(req: Request) {
+export async function GET() {
   try {
     const token = (await cookies()).get('auth_token')?.value;
     if (!token) {
       return NextResponse.json({ message: 'Sesi habis' }, { status: 401 });
     }
 
-    const response = await apiClient.get('/survei-lapangan', {
-      headers: { Authorization: `Bearer ${token}` }
-    });
+    const rows = await fetchAllApiRows('/survei-lapangan', token);
 
-    return NextResponse.json(response.data);
+    return NextResponse.json({ data: rows });
   } catch (error) {
     const apiError = toApiErrorInfo(error);
     console.error("Error Admin Survei:", apiError.response?.data || apiError.message);

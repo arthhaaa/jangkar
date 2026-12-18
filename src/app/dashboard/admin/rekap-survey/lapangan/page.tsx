@@ -1,18 +1,18 @@
 "use client";
 
-import { Suspense, useState, useEffect, useMemo } from "react";
+import { Suspense, useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { 
   Calendar, AlertTriangle, ClipboardCheck, CheckCircle2, 
-  MapPin, Eye, X
+  MapPin, Eye, Loader2, X
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { collectSurveyDocumentationUrls } from "@/lib/report-photos";
 
 const PetaInteraktif = dynamic(() => import("@/components/PetaInteraktif"), { 
   ssr: false,
-  loading: () => <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Memuat Peta...</div>
+  loading: () => <div role="status" style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#475569', fontSize: 12 }}><Loader2 className="animate-spin" size={18} color="#2563eb" />Memuat peta...</div>
 });
 
 const getSurveyType = (survey: any) => {
@@ -50,11 +50,22 @@ function AdminRekapSurveyContent() {
   const [selectedSurvei, setSelectedSurvei] = useState<any | null>(null); // State untuk Modal
   const [documentImageFailed, setDocumentImageFailed] = useState(false);
   const [documentImageIndex, setDocumentImageIndex] = useState(0);
-  const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
+  const [isDocumentImageLoading, setIsDocumentImageLoading] = useState(false);
+  const [submittingDecision, setSubmittingDecision] = useState<'valid' | 'tidak_valid' | null>(null);
   const [decisionNotice, setDecisionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // ✅ Fungsi Helper untuk memformat URL Foto
   const getSurveyDocumentation = (survey: any) => collectSurveyDocumentationUrls(survey);
+  const openSurveyDetail = useCallback((survey: unknown) => {
+    const documentation = collectSurveyDocumentationUrls(survey);
+    setSelectedSurvei(survey);
+    setDocumentImageFailed(false);
+    setDocumentImageIndex(0);
+    setIsDocumentImageLoading(documentation.length > 0);
+  }, []);
+  const isSubmittingDecision = submittingDecision !== null;
+  const selectedDocumentation = selectedSurvei ? getSurveyDocumentation(selectedSurvei) : [];
+  const currentDocumentationUrl = selectedDocumentation[documentImageIndex];
 
   useEffect(() => {
     const fetchSurvei = async () => {
@@ -77,7 +88,7 @@ function AdminRekapSurveyContent() {
         setSurveiList(surveys);
         if (requestedReportId) {
           const matchingSurvey = surveys.find((survey) => getSurveyReportId(survey) === requestedReportId);
-          if (matchingSurvey) { setSelectedSurvei(matchingSurvey); setDocumentImageFailed(false); setDocumentImageIndex(0); }
+          if (matchingSurvey) openSurveyDetail(matchingSurvey);
         }
       } catch (error) {
         console.error("Gagal fetch:", error);
@@ -86,7 +97,7 @@ function AdminRekapSurveyContent() {
       }
     };
     fetchSurvei();
-  }, [requestedReportId]);
+  }, [openSurveyDetail, requestedReportId]);
 
   const filteredSurveiList = useMemo(() => surveiList.filter((survey) =>
     (activeFilter === "semua" || survey.jenis_survei === activeFilter)
@@ -100,7 +111,7 @@ function AdminRekapSurveyContent() {
       return;
     }
 
-    setIsSubmittingDecision(true);
+    setSubmittingDecision(status);
     setDecisionNotice(null);
     try {
       const formData = new FormData();
@@ -134,11 +145,11 @@ function AdminRekapSurveyContent() {
         message: error instanceof Error ? error.message : 'Terjadi kesalahan saat menyimpan keputusan.',
       });
     } finally {
-      setIsSubmittingDecision(false);
+      setSubmittingDecision(null);
     }
   };
 
-  if (loading) return <div style={{ padding: '50px', textAlign: 'center' }}>Memuat Data Survei...</div>;
+  if (loading) return <div role="status" style={{ minHeight: '50vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: '#475569' }}><Loader2 className="animate-spin" size={32} color="#b91c1c" /><span>Memuat hasil survei...</span></div>;
 
   return (
     <div style={{ padding: '30px', backgroundColor: '#f8fafc', minHeight: '100vh' }}>
@@ -200,8 +211,9 @@ function AdminRekapSurveyContent() {
                         {survei.hasil_survei ? survei.hasil_survei.substring(0, 60) + '...' : '-'}
                       </td>
                       <td style={{ padding: '16px', textAlign: 'center' }}>
-                        <button 
-                          onClick={() => { setSelectedSurvei(survei); setDocumentImageFailed(false); setDocumentImageIndex(0); }}
+                        <button
+                          type="button"
+                          onClick={() => openSurveyDetail(survei)}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#eff6ff', color: '#2563eb', border: 'none', padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' }}
                         >
                           <Eye size={16} /> Lihat Detail
@@ -228,7 +240,7 @@ function AdminRekapSurveyContent() {
                 <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>Detail Hasil Survei</h2>
                 <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>Nomor Tiket: {getSurveyTicket(selectedSurvei)}</p>
               </div>
-              <button type="button" aria-label="Tutup detail survei" title="Tutup detail" onClick={() => setSelectedSurvei(null)} style={{ display: 'grid', placeItems: 'center', width: 38, height: 38, flexShrink: 0, backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 10, padding: 0, cursor: 'pointer' }}>
+              <button type="button" aria-label="Tutup detail survei" title="Tutup detail" disabled={isSubmittingDecision} onClick={() => setSelectedSurvei(null)} style={{ display: 'grid', placeItems: 'center', width: 38, height: 38, flexShrink: 0, backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 10, padding: 0, cursor: isSubmittingDecision ? 'not-allowed' : 'pointer', opacity: isSubmittingDecision ? 0.55 : 1 }}>
                 <X size={21} />
               </button>
             </div>
@@ -284,28 +296,33 @@ function AdminRekapSurveyContent() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#2563eb', fontSize: '13px', fontWeight: 600, marginBottom: '12px' }}>
                     <CheckCircle2 size={16} /> Dokumentasi Foto
                   </div>
-                  {(() => {
-                    const documentationUrls = getSurveyDocumentation(selectedSurvei);
-                    const currentDocumentationUrl = documentationUrls[documentImageIndex];
-                    return <div style={{ width: '100%', height: '240px', backgroundColor: '#e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                  <div aria-busy={isDocumentImageLoading} style={{ position: 'relative', width: '100%', height: '240px', backgroundColor: '#e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
                     {currentDocumentationUrl && !documentImageFailed ? (
-                      <img
-                        src={currentDocumentationUrl}
-                        alt="Dokumentasi survei"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={() => {
-                          if (documentImageIndex + 1 < documentationUrls.length) setDocumentImageIndex((index) => index + 1);
-                          else setDocumentImageFailed(true);
-                        }}
-                      />
+                      <>
+                        {isDocumentImageLoading && <div role="status" style={{ position: 'absolute', inset: 0, zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#f8fafcdd', color: '#475569', fontSize: 12 }}><Loader2 className="animate-spin" size={24} color="#2563eb" /><span>Memuat foto dokumentasi...</span></div>}
+                        <img
+                          src={currentDocumentationUrl}
+                          alt="Dokumentasi survei"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          onLoad={() => setIsDocumentImageLoading(false)}
+                          onError={() => {
+                            if (documentImageIndex + 1 < selectedDocumentation.length) {
+                              setIsDocumentImageLoading(true);
+                              setDocumentImageIndex((index) => index + 1);
+                            } else {
+                              setIsDocumentImageLoading(false);
+                              setDocumentImageFailed(true);
+                            }
+                          }}
+                        />
+                      </>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, height: '100%', color: '#64748b', fontSize: '13px', textAlign: 'center', padding: 16, boxSizing: 'border-box' }}>
                         <span>{documentImageFailed ? 'Foto dokumentasi gagal dimuat.' : 'Foto dokumentasi belum tersedia.'}</span>
-                        {documentImageFailed && documentationUrls.map((url) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 700 }}>Buka file dokumentasi</a>)}
+                        {documentImageFailed && selectedDocumentation.map((url) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 700 }}>Buka file dokumentasi</a>)}
                       </div>
                     )}
-                  </div>;
-                  })()}
+                  </div>
                 </div>
 
                 <div style={{ padding: '16px', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
@@ -335,16 +352,21 @@ function AdminRekapSurveyContent() {
             </div>
 
             {/* Footer Modal (Tombol Aksi) */}
-            <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '12px', flexShrink: 0 }}>
-              <button onClick={() => setSelectedSurvei(null)} style={{ backgroundColor: '#e2e8f0', color: '#475569', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}>
-                Tutup
-              </button>
-              <button type="button" disabled={isSubmittingDecision} onClick={() => handleValidasi(selectedSurvei, 'tidak_valid')} style={{ backgroundColor: '#b91c1c', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: isSubmittingDecision ? 'wait' : 'pointer', opacity: isSubmittingDecision ? 0.65 : 1 }}>
-                {isSubmittingDecision ? 'MENYIMPAN...' : 'TIDAK VALID'}
-              </button>
-              <button type="button" disabled={isSubmittingDecision} onClick={() => handleValidasi(selectedSurvei, 'valid')} style={{ backgroundColor: '#0d9488', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: isSubmittingDecision ? 'wait' : 'pointer', opacity: isSubmittingDecision ? 0.65 : 1 }}>
-                {isSubmittingDecision ? 'MENYIMPAN...' : 'VALID'}
-              </button>
+            <div aria-busy={isSubmittingDecision} style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', flexShrink: 0 }}>
+              {isSubmittingDecision && <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 9, flex: '1 1 240px', color: '#475569', fontSize: 12 }}><Loader2 className="animate-spin" size={18} color={submittingDecision === 'valid' ? '#0d9488' : '#b91c1c'} /><span>Menyimpan keputusan {submittingDecision === 'valid' ? 'VALID' : 'TIDAK VALID'} dan memperbarui laporan. Mohon tunggu.</span></div>}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '12px', marginLeft: 'auto' }}>
+                <button type="button" disabled={isSubmittingDecision} onClick={() => setSelectedSurvei(null)} style={{ backgroundColor: '#e2e8f0', color: '#475569', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: isSubmittingDecision ? 'not-allowed' : 'pointer', opacity: isSubmittingDecision ? 0.55 : 1 }}>
+                  Tutup
+                </button>
+                <button type="button" disabled={isSubmittingDecision} onClick={() => handleValidasi(selectedSurvei, 'tidak_valid')} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#b91c1c', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: isSubmittingDecision ? 'wait' : 'pointer', opacity: isSubmittingDecision ? 0.65 : 1 }}>
+                  {submittingDecision === 'tidak_valid' && <Loader2 className="animate-spin" size={16} />}
+                  {submittingDecision === 'tidak_valid' ? 'MENYIMPAN...' : 'TIDAK VALID'}
+                </button>
+                <button type="button" disabled={isSubmittingDecision} onClick={() => handleValidasi(selectedSurvei, 'valid')} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#0d9488', color: '#fff', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 'bold', cursor: isSubmittingDecision ? 'wait' : 'pointer', opacity: isSubmittingDecision ? 0.65 : 1 }}>
+                  {submittingDecision === 'valid' && <Loader2 className="animate-spin" size={16} />}
+                  {submittingDecision === 'valid' ? 'MENYIMPAN...' : 'VALID'}
+                </button>
+              </div>
             </div>
 
           </div>
